@@ -116,7 +116,7 @@ jobs:
 
           PACKAGE_INFO="$("${ANDROID_HOME}/build-tools/36.0.0/aapt" dump badging "${APK}" | grep '^package:')"
           echo "${PACKAGE_INFO}"
-          [[ "${PACKAGE_INFO}" == *"name='me.naptila.neteaseios'"* ]] || exit 1
+          [[ "${PACKAGE_INFO}" == *"name='com.snsnsk.neteaseios'"* ]] || exit 1
           [[ "${PACKAGE_INFO}" == *"versionName='${RELEASE_VERSION}'"* ]] || exit 1
           [[ "${PACKAGE_INFO}" == *"versionCode='7'"* ]] || exit 1
 

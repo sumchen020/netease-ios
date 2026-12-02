@@ -1,6 +1,6 @@
 # v1.4.0 固定正式签名配置（首次发布前必须完成）
 
-正式版本 `1.4.0`、`versionCode=7`、包名 `me.naptila.neteaseios`。从此版本开始应始终使用**同一套开发者保管的 Release 密钥**。不要用 GitHub Actions 每次自动生成的 Debug 签名发布正式版。
+正式版本 `1.4.0`、`versionCode=7`、当前独立应用包名 `com.snsnsk.neteaseios`。旧包名 `me.naptila.neteaseios` 的安装记录和数据不会自动迁移；新包须独立安装及重新授权。从此版本开始应始终使用**同一套开发者保管的 Release 密钥**。不要用 GitHub Actions 每次自动生成的 Debug 签名发布正式版。
 
 ## 1. 在可信电脑上生成并备份 Release 密钥
 

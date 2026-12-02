@@ -26,7 +26,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "me.naptila.neteaseios"
+        applicationId = "com.snsnsk.neteaseios"
         minSdk = 28
         targetSdk = 37
         versionCode = 7

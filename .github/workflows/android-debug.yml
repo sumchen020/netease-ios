@@ -65,7 +65,7 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
           PACKAGE_INFO="$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep '^package:')"
           echo "$PACKAGE_INFO"
-          [[ "$PACKAGE_INFO" == *"name='me.naptila.neteaseios'"* ]]
+          [[ "$PACKAGE_INFO" == *"name='com.snsnsk.neteaseios'"* ]]
           mkdir -p dist
           OUTPUT="netease-ios-debug-${GITHUB_RUN_NUMBER}.apk"
           cp "$APK" "dist/$OUTPUT"

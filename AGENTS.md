@@ -6,7 +6,8 @@ Guidelines for AI coding agents working on `netease-ios`.
 
 `netease-ios` is an Android utility (**Kotlin + Jetpack Compose, Material 3**) that prepares iOS-role login (`src_client_type = 2`) for official NetEase Android games in a single pass via UniSDK (`GMWebviewActivity`) and MPay (`loadMpaySession`).
 
-- **Application ID / Namespace**: `me.naptila.neteaseios`
+- **Application ID**: `com.snsnsk.neteaseios`
+- **Kotlin / Android namespace**: `me.naptila.neteaseios` (retained for source compatibility; distinct from the installable package ID)
 - **SDK**: `minSdk = 28`, `compileSdk = 37`, `targetSdk = 37`
 - **Toolchain**: AGP `9.5.1`, Gradle `9.6.0` (Daemon JVM `25`), Kotlin `2.2.10`, Compose BOM `2026.02.01`
 - **Tests**: Unit and instrumented test suites are intentionally omitted. Do not re-add `app/src/test`, `app/src/androidTest`, or test dependencies unless explicitly requested.

@@ -10,7 +10,7 @@
 - 优化桥接阶段和本地诊断：区分文件已写入、SDK 请求已发出、未收到 SDK 确认以及明确失败；支持返回助手与返回游戏。
 
 ## 安装与升级说明
-- 应用包名：`me.naptila.neteaseios`；版本 `1.4.0`（versionCode 7）。
+- 原 v1.4.0 安装包使用 `me.naptila.neteaseios`。独立应用分支改用 `com.snsnsk.neteaseios`（当前 versionName 1.4.0 / versionCode 7），与旧包独立安装，设置与目录授权不会自动迁移。
 - **首次固定正式签名发布**：此前从 GitHub Actions 下载的 Debug 安装包可能采用不同证书，通常无法直接覆盖升级。本次可能需要先卸载旧 Debug 版本，再安装本 APK；卸载会清除助手内的设置，目录权限可能需要重新授权。请先确认可以重新登录游戏账号。
 - 从 v1.4.0 起，后续正式版需要继续使用**同一套 Release 私钥**并递增 versionCode，才能正常覆盖升级。
 - 正式版只使用专用固定签名。发布目录附带 APK 的 SHA-256 校验文件。
