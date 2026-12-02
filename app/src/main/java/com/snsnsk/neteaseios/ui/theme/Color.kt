@@ -1,4 +1,4 @@
-package me.naptila.neteaseios.ui.theme
+package com.snsnsk.neteaseios.ui.theme
 
 import androidx.compose.ui.graphics.Color
 

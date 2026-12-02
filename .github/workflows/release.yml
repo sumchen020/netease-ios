@@ -6,7 +6,7 @@ on:
       release_tag:
         description: "Stable release version tag (must match Gradle versionName)"
         required: true
-        default: "v1.4.0"
+        default: "v1.4.1"
         type: string
   push:
     tags:
@@ -118,7 +118,7 @@ jobs:
           echo "${PACKAGE_INFO}"
           [[ "${PACKAGE_INFO}" == *"name='com.snsnsk.neteaseios'"* ]] || exit 1
           [[ "${PACKAGE_INFO}" == *"versionName='${RELEASE_VERSION}'"* ]] || exit 1
-          [[ "${PACKAGE_INFO}" == *"versionCode='7'"* ]] || exit 1
+          [[ "${PACKAGE_INFO}" == *"versionCode='8'"* ]] || exit 1
 
           SIGNATURE_INFO="$("${ANDROID_HOME}/build-tools/36.0.0/apksigner" verify --verbose --print-certs "${APK}")"
           printf '%s\n' "${SIGNATURE_INFO}"

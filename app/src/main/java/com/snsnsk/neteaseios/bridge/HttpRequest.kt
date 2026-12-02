@@ -1,4 +1,4 @@
-package me.naptila.neteaseios.bridge
+package com.snsnsk.neteaseios.bridge
 
 import java.io.ByteArrayOutputStream
 import java.io.IOException

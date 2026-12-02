@@ -1,7 +1,7 @@
-package me.naptila.neteaseios
+package com.snsnsk.neteaseios
 
 import android.content.SharedPreferences
-import me.naptila.neteaseios.bridge.InstalledGame
+import com.snsnsk.neteaseios.bridge.InstalledGame
 
 /** Local UI history, scoped to a package and its installed build. */
 internal class PreparationHistory(private val prefs: SharedPreferences) {

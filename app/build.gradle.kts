@@ -18,7 +18,7 @@ val sourceCommit = providers.environmentVariable("GITHUB_SHA").orNull
     ?.takeIf { it.matches(Regex("[0-9a-fA-F]{40}")) }?.take(7).orEmpty()
 
 android {
-    namespace = "me.naptila.neteaseios"
+    namespace = "com.snsnsk.neteaseios"
     compileSdk {
         version = release(37) {
             minorApiLevel = 0
@@ -29,8 +29,8 @@ android {
         applicationId = "com.snsnsk.neteaseios"
         minSdk = 28
         targetSdk = 37
-        versionCode = 7
-        versionName = "1.4.0"
+        versionCode = 8
+        versionName = "1.4.1"
         buildConfigField("String", "ACTIONS_RUN_NUMBER", "\"$actionsRunNumber\"")
         buildConfigField("String", "SOURCE_COMMIT", "\"$sourceCommit\"")
     }

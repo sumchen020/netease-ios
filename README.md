@@ -106,7 +106,7 @@
 ```text
 app/src/main/
 ├── AndroidManifest.xml
-├── java/me/naptila/neteaseios/
+├── java/com/snsnsk/neteaseios/
 │   ├── MainActivity.kt               # 生命周期、状态管理与 SAF 目录授权交互
 │   ├── bridge/
 │   │   ├── BridgeProtocol.kt         # MPay 通用协议常量、GameSpec 模型与校验
@@ -128,12 +128,12 @@ app/src/main/
 
 ---
 
-## v1.4.0 正式发布
+## v1.4.1 独立应用版本（待构建及验证）
 
-- [v1.4.0 更新与安装注意事项](RELEASE_NOTES.md)
+- [v1.4.1 更新与安装注意事项](RELEASE_NOTES.md)
 - [固定签名密钥生成、备份与 GitHub Actions 发布说明](RELEASE_SIGNING.md)
 
-正式版必须使用开发者持有的固定 PKCS12 Release 签名密钥。没有配置签名密钥及证书 SHA-256 校验值时，GitHub Actions 会**拒绝发布**，不会自动使用随机 Debug 签名。由于之前的 Debug 证书可能不同，首次安装正式版可能需要卸载旧版并重新授权目录和悬浮窗。
+正式版必须使用开发者持有的固定 PKCS12 Release 签名密钥。没有配置签名密钥及证书 SHA-256 校验值时，GitHub Actions 会**拒绝发布**，不会自动使用随机 Debug 签名。新包名 `com.snsnsk.neteaseios` 与旧包名独立安装，设置及授权不会自动迁移。同一新包名的 Debug 与 Release 签名若不同，则无法直接覆盖安装。
 
 ---
 
@@ -142,6 +142,10 @@ app/src/main/
 本项目仅供个人跨平台游玩本人合法持有的游戏账号及技术学习交流使用。本工具不修改游戏客户端文件、不拦截或收集任何账号密码与登录凭据，请在使用时遵守对应游戏的用户服务协议。
 
 ---
+
+## 上游来源
+
+本项目基于 [Naptila/netease-ios](https://github.com/Naptila/netease-ios) 派生，独立维护。保留原项目版权声明及 GPL-3.0 协议。
 
 ## 开源协议
 

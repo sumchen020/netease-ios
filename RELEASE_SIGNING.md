@@ -1,6 +1,6 @@
-# v1.4.0 固定正式签名配置（首次发布前必须完成）
+# v1.4.1 固定正式签名配置（首次发布前必须完成）
 
-正式版本 `1.4.0`、`versionCode=7`、当前独立应用包名 `com.snsnsk.neteaseios`。旧包名 `me.naptila.neteaseios` 的安装记录和数据不会自动迁移；新包须独立安装及重新授权。从此版本开始应始终使用**同一套开发者保管的 Release 密钥**。不要用 GitHub Actions 每次自动生成的 Debug 签名发布正式版。
+计划正式版本 `1.4.1`、`versionCode=8`、当前独立应用包名 `com.snsnsk.neteaseios`。旧包名 `me.naptila.neteaseios` 的安装记录和数据不会自动迁移；新包须独立安装及重新授权。从此版本开始应始终使用**同一套开发者保管的 Release 密钥**。不要用 GitHub Actions 每次自动生成的 Debug 签名发布正式版。
 
 ## 1. 在可信电脑上生成并备份 Release 密钥
 
@@ -44,7 +44,7 @@ Base64 **不是加密**，不可将其公开上传仓库、Issue 或分享链接
 
 合并发布准备 PR 后，打开 GitHub 仓库 → Actions → **Release APK** → Run workflow：
 - Branch 选择 `main`
-- `release_tag` 填写 `v1.4.0`
+- `release_tag` 填写 `v1.4.1`
 - 确认五个 Secrets 已经配置，再执行 workflow
 
 该工作流按以下顺序执行：检查 tag 和主分支提交 → 确认签名材料存在 → 构建 Release → 核对包名、versionName、versionCode、APK Signature Scheme v2 和固定证书指纹 → 生成校验文件 → 通过后发布 GitHub Release。
