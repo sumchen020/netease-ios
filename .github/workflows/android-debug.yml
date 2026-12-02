@@ -14,6 +14,7 @@ on:
   push:
     branches:
       - main
+      - 'fix/bridge-ui-simplify'
     paths:
       - 'app/**'
       - 'gradle/**'
@@ -66,6 +67,8 @@ jobs:
           PACKAGE_INFO="$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep '^package:')"
           echo "$PACKAGE_INFO"
           [[ "$PACKAGE_INFO" == *"name='com.snsnsk.neteaseios'"* ]]
+          [[ "$PACKAGE_INFO" == *"versionName='1.4.1'"* ]]
+          [[ "$PACKAGE_INFO" == *"versionCode='8'"* ]]
           mkdir -p dist
           OUTPUT="netease-ios-debug-${GITHUB_RUN_NUMBER}.apk"
           cp "$APK" "dist/$OUTPUT"
