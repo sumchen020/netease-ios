@@ -21,7 +21,9 @@ enum class ComponentAvailability { AVAILABLE, ABSENT, RESTRICTED, UNKNOWN }
 
 data class GameTransportDetection(
     val bridge: ComponentAvailability = ComponentAvailability.UNKNOWN,
-    val cache: ComponentAvailability = ComponentAvailability.UNKNOWN
+    val cache: ComponentAvailability = ComponentAvailability.UNKNOWN,
+    // Declaration only; this does not indicate that a new preparation method is supported.
+    val uniDeepLinkDeclared: Boolean? = null
 ) {
     val recommendedMode: SeedTransportMode?
         get() = if (bridge != ComponentAvailability.AVAILABLE) null else when (cache) {
@@ -118,7 +120,35 @@ data class GameTarget(
             } catch (_: Exception) {
                 ComponentAvailability.UNKNOWN
             }
-            return GameTransportDetection(bridge, cache)
+            return GameTransportDetection(bridge, cache, detectUniDeepLinkDeclaration(pm, pkg))
+        }
+
+        /** Read only the selected package's declared activities, including aliases. */
+        @Suppress("DEPRECATION")
+        private fun detectUniDeepLinkDeclaration(pm: PackageManager, pkg: String): Boolean? {
+            return try {
+                val flags = PackageManager.GET_ACTIVITIES or PackageManager.MATCH_DISABLED_COMPONENTS
+                val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(flags.toLong()))
+                } else {
+                    pm.getPackageInfo(pkg, flags)
+                }
+                fun isUniDeepLink(raw: String?): Boolean {
+                    if (raw.isNullOrBlank()) return false
+                    val name = when {
+                        raw.startsWith(".") -> "$pkg$raw"
+                        !raw.contains('.') -> "$pkg.$raw"
+                        else -> raw
+                    }
+                    return name.endsWith(".UniDeepLinkActivity")
+                }
+                info.activities.orEmpty().any { activity ->
+                    activity.packageName == pkg &&
+                        (isUniDeepLink(activity.name) || isUniDeepLink(activity.targetActivity))
+                }
+            } catch (_: Exception) {
+                null
+            }
         }
 
         fun verify(context: Context, spec: GameSpec): GameTarget {
