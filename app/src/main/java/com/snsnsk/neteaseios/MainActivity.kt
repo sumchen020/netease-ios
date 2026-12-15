@@ -24,6 +24,7 @@ import com.snsnsk.neteaseios.bridge.BridgeLogEvent
 import com.snsnsk.neteaseios.bridge.BridgeProtocol
 import com.snsnsk.neteaseios.bridge.DirectoryAccessRequired
 import com.snsnsk.neteaseios.bridge.GameSpec
+import com.snsnsk.neteaseios.bridge.GameTransportDetection
 import com.snsnsk.neteaseios.bridge.GameTarget
 import com.snsnsk.neteaseios.bridge.InstalledGame
 import com.snsnsk.neteaseios.bridge.MpayBridgeSession
@@ -280,16 +281,11 @@ class MainActivity : ComponentActivity() {
         refreshFromPrefs(updateStatusMessage = true)
     }
 
-    private fun selectTransportMode(mode: SeedTransportMode) {
-        if (uiState.busy) return
-        val pkg = uiState.currentGame?.spec?.packageName
-        if (pkg != null) {
-            SeedStorage.setTransportMode(this, pkg, mode)
-            val granted = SeedStorage.hasValidDirectoryGrant(this, pkg)
-            uiState = uiState.copy(transportMode = mode, safAuthorized = granted)
-        } else {
-            uiState = uiState.copy(transportMode = mode)
-        }
+    private fun selectTransportMode(mode: SeedTransportMode?) {
+        if (uiState.busy || uiState.gameReadyConfirmation) return
+        val pkg = uiState.currentGame?.spec?.packageName ?: return
+        SeedStorage.setTransportMode(this, pkg, mode)
+        refreshFromPrefs(updateStatusMessage = false)
     }
 
     /**
@@ -396,10 +392,8 @@ class MainActivity : ComponentActivity() {
             showMessage("游戏未安装，请先安装或重新选择。", StatusTone.Warning)
             return
         }
-        if (uiState.transportMode == SeedTransportMode.SAF_MEDIA && !uiState.safAuthorized) {
-            showMessage("请先授权 Android/media 目录。", StatusTone.Warning)
-            return
-        }
+        refreshFromPrefs(updateStatusMessage = false)
+        if (!checkTransportSelection()) return
         // Always bring the selected game to the foreground for user confirmation.
         // Launcher intent may resume an existing game; it is not a process-status API.
         if (!Settings.canDrawOverlays(this) &&
@@ -410,8 +404,25 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun checkTransportSelection(): Boolean {
+        if (uiState.transportDetection.bridgeBlocked) {
+            showMessage(uiState.transportDetection.summary + "，当前版本可能不支持。", StatusTone.Warning)
+            return false
+        }
+        if (uiState.automaticTransport && uiState.transportDetection.recommendedMode == null) {
+            showMessage(uiState.transportDetection.summary + "，请手动确认准备方式。", StatusTone.Warning)
+            return false
+        }
+        if (uiState.transportMode == SeedTransportMode.SAF_MEDIA && !uiState.safAuthorized) {
+            showMessage("请先授权 Android/media 目录。", StatusTone.Warning)
+            return false
+        }
+        return true
+    }
+
     private fun launchGameForVisit(spec: GameSpec, forPrepare: Boolean) {
         if (uiState.busy) return
+        if (forPrepare && !checkTransportSelection()) return
         pendingGameVisitPackage = spec.packageName
         pendingGameVisitForPrepare = forPrepare
         pendingGameVisitPaused = false
@@ -530,6 +541,13 @@ class MainActivity : ComponentActivity() {
     private fun beginPrepare(reopenGameBeforeBridge: Boolean = false) {
         if (uiState.busy) return
         val game = uiState.currentGame ?: return
+        val modeBeforeCheck = uiState.transportMode
+        refreshFromPrefs(updateStatusMessage = false)
+        if (!checkTransportSelection()) return
+        if (uiState.transportMode != modeBeforeCheck) {
+            showMessage("游戏接口状态已变化，请返回助手确认新的准备方式后重试。", StatusTone.Warning)
+            return
+        }
         val spec = game.spec
         BridgeDiagnosticLog.record(this, spec.packageName, BridgeLogEvent.PREPARE_TAPPED)
         BridgeDiagnosticLog.record(
@@ -707,6 +725,9 @@ class MainActivity : ComponentActivity() {
                 detectedGameId = null,
                 submittedCurrent = false,
                 unconfirmedCurrent = false,
+                automaticTransport = true,
+                transportDetection = GameTransportDetection(),
+                transportMode = SeedTransportMode.STANDARD,
                 safAuthorized = false,
                 diagnosticEvents = emptyList(),
                 statusMessage = if (updateStatusMessage && !uiState.busy) "请先选择目标网易游戏。" else uiState.statusMessage,
@@ -723,7 +744,10 @@ class MainActivity : ComponentActivity() {
         val sameBuild = history.sameBuild(current)
         val submittedCurrent = sameBuild && state == "submitted"
         val unconfirmedCurrent = sameBuild && state == "unconfirmed"
-        val mode = SeedStorage.getTransportMode(this, pkg)
+        val overrideMode = SeedStorage.getTransportOverride(this, pkg)
+        val detection = if (current.installed) GameTarget.detectTransport(this, current.spec)
+            else GameTransportDetection()
+        val mode = overrideMode ?: detection.recommendedMode ?: SeedTransportMode.STANDARD
         val nonEmptyToken = SeedStorage.isNonEmptyTokenEnabled(this, pkg)
         val safAuthorized = SeedStorage.hasValidDirectoryGrant(this, pkg)
 
@@ -782,6 +806,8 @@ class MainActivity : ComponentActivity() {
             submittedCurrent = submittedCurrent,
             unconfirmedCurrent = unconfirmedCurrent,
             transportMode = mode,
+            automaticTransport = overrideMode == null,
+            transportDetection = detection,
             nonEmptyToken = nonEmptyToken,
             safAuthorized = safAuthorized,
             diagnosticEvents = BridgeDiagnosticLog.entries(this, pkg),

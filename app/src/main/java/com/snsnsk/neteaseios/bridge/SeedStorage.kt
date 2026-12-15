@@ -36,21 +36,17 @@ internal object SeedStorage {
     private val FILE_NAME = Regex("^ntes_mpay_[a-f0-9]{32}\\.tmp$")
     private val CACHE_URI = Regex("^content://[a-zA-Z0-9._-]+/widget_file_cache/ntes_mpay_[a-f0-9]{32}\\.tmp$")
 
-    fun getTransportMode(context: Context, packageName: String): SeedTransportMode {
+    // No saved override means automatic; existing manual settings remain sticky.
+    fun getTransportOverride(context: Context, packageName: String): SeedTransportMode? {
         val raw = MpayBridgeSession.prefs(context).getString("seed_mode_$packageName", null)
-        // Apply the game's recommended default only when there is no explicit user choice.
-        // A user-selected transport remains sticky per game.
-        return if (raw == null && packageName == "com.netease.onmyoji") {
-            SeedTransportMode.SAF_MEDIA
-        } else {
-            SeedTransportMode.fromPref(raw)
-        }
+        return SeedTransportMode.entries.firstOrNull { it.prefValue == raw }
     }
 
-    fun setTransportMode(context: Context, packageName: String, mode: SeedTransportMode) {
-        MpayBridgeSession.prefs(context).edit()
-            .putString("seed_mode_$packageName", mode.prefValue)
-            .apply()
+    fun setTransportMode(context: Context, packageName: String, mode: SeedTransportMode?) {
+        val editor = MpayBridgeSession.prefs(context).edit()
+        if (mode == null) editor.remove("seed_mode_$packageName")
+        else editor.putString("seed_mode_$packageName", mode.prefValue)
+        editor.apply()
     }
 
     fun isNonEmptyTokenEnabled(context: Context, packageName: String): Boolean =
