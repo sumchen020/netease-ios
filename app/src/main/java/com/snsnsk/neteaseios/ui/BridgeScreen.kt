@@ -135,7 +135,7 @@ fun BridgeScreen(
     onSelectInstalledGame: (InstalledGame) -> Unit,
     onRefreshApps: () -> Unit,
     onSelectTransportMode: (SeedTransportMode?) -> Unit,
-    onApplyCompatibility: (Boolean, Boolean) -> Unit,
+    onSaveCompatibility: (Boolean?, Boolean?) -> Unit,
     onAuthorizeSafDirectory: () -> Unit,
     onRevokeSafDirectory: () -> Unit,
     onPrepareIosLogin: () -> Unit,
@@ -254,12 +254,9 @@ fun BridgeScreen(
                     state = state,
                     dark = dark,
                     onSelectTransportMode = onSelectTransportMode,
+                    onSaveCompatibility = onSaveCompatibility,
                     onAuthorizeSafDirectory = onAuthorizeSafDirectory,
                     onPrepareIosLogin = onPrepareIosLogin
-                )
-                LoginCompatibilityCard(
-                    state = state,
-                    onApplyCompatibility = onApplyCompatibility
                 )
                 if (showDiagnostics) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -989,6 +986,7 @@ private fun PrepareIosCard(
     state: BridgeUiState,
     dark: Boolean,
     onSelectTransportMode: (SeedTransportMode?) -> Unit,
+    onSaveCompatibility: (Boolean?, Boolean?) -> Unit,
     onAuthorizeSafDirectory: () -> Unit,
     onPrepareIosLogin: () -> Unit
 ) {
@@ -1103,6 +1101,25 @@ private fun PrepareIosCard(
                 }
             }
 
+            val compatibilityEnabled = state.currentGame?.installed == true &&
+                !state.busy && !state.gameReadyConfirmation
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                CompatibilitySwitchRow(
+                    title = "非空占位凭证",
+                    description = "默认关闭，按需使用",
+                    checked = state.nonEmptyToken,
+                    enabled = compatibilityEnabled,
+                    onCheckedChange = { onSaveCompatibility(it, null) }
+                )
+                CompatibilitySwitchRow(
+                    title = "旧版组件兼容",
+                    description = "默认关闭，仅旧版组件适用",
+                    checked = state.rememberAccount,
+                    enabled = compatibilityEnabled,
+                    onCheckedChange = { onSaveCompatibility(null, it) }
+                )
+            }
+
             Button(
                 onClick = onPrepareIosLogin,
                 enabled = !state.busy && state.currentGame?.installed == true &&
@@ -1139,140 +1156,43 @@ private fun PrepareIosCard(
     }
 }
 
-/**
- * Non-empty placeholder tokens are opt-in and have no effect on previously imported sessions.
- * Keep the switch local to this dialog until the user explicitly confirms re-preparation.
- */
+/** Compact inline preference; changing it does not start any game operation. */
 @Composable
-private fun LoginCompatibilityCard(
-    state: BridgeUiState,
-    onApplyCompatibility: (Boolean, Boolean) -> Unit
+private fun CompatibilitySwitchRow(
+    title: String,
+    description: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
-    val target = state.currentGame
-    val enabled = target?.installed == true && !state.busy && !state.gameReadyConfirmation
-    var showSettings by remember(target?.spec?.packageName) { mutableStateOf(false) }
-    var pendingNonEmptyToken by remember(target?.spec?.packageName, showSettings) {
-        mutableStateOf(state.nonEmptyToken)
-    }
-    var pendingRememberAccount by remember(target?.spec?.packageName, showSettings) {
-        mutableStateOf(state.rememberAccount)
-    }
-    val hasPendingChange =
-        pendingNonEmptyToken != state.nonEmptyToken ||
-            pendingRememberAccount != state.rememberAccount
-
-    Card(
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = scheme.surface),
-        border = BorderStroke(1.dp, scheme.outlineVariant),
+    Surface(
+        shape = RoundedCornerShape(13.dp),
+        color = scheme.surfaceVariant.copy(alpha = 0.45f),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Icon(
-                imageVector = AppIcons.SwitchAccount,
-                contentDescription = null,
-                tint = scheme.primary,
-                modifier = Modifier.size(24.dp)
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text("登录兼容性设置", style = MaterialTheme.typography.titleSmall)
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(title, style = MaterialTheme.typography.titleSmall, color = scheme.onSurface)
                 Text(
-                    "非空占位：${if (state.nonEmptyToken) "开" else "关"} · 旧版兼容：${if (state.rememberAccount) "开" else "关"}",
+                    description,
                     style = MaterialTheme.typography.bodySmall,
                     color = scheme.onSurfaceVariant
                 )
             }
-            FilledTonalButton(
-                onClick = { showSettings = true },
+            Switch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
                 enabled = enabled
-            ) {
-                Text("设置")
-            }
+            )
         }
-    }
-
-    if (showSettings) {
-        AlertDialog(
-            onDismissRequest = { showSettings = false },
-            title = { Text("登录兼容性设置") },
-            text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Text(
-                        "两项兼容设置默认关闭，按实际游戏需要独立调整。",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = scheme.onSurfaceVariant
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text(
-                            "非空占位凭证",
-                            style = MaterialTheme.typography.titleSmall,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Switch(
-                            checked = pendingNonEmptyToken,
-                            onCheckedChange = { pendingNonEmptyToken = it },
-                            enabled = enabled
-                        )
-                    }
-                    Text(
-                        "旧版组件兼容（记住标记）",
-                        style = MaterialTheme.typography.titleSmall
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text(
-                            "启用 is_remember",
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Switch(
-                            checked = pendingRememberAccount,
-                            onCheckedChange = { pendingRememberAccount = it },
-                            enabled = enabled
-                        )
-                    }
-                    Text(
-                        "默认关闭。新版《阴阳师》等游戏保持关闭，有助于避免快捷登录列表隐藏旧账号；仅部分旧版 MPay 组件需要开启。此项与非空占位凭证无关。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant
-                    )
-                    Text(
-                        "更改后重新执行 iOS 准备；已丢失的快捷登录记录不一定自动恢复，实际结果请在游戏内核对。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showSettings = false
-                        if (hasPendingChange) {
-                            onApplyCompatibility(pendingNonEmptyToken, pendingRememberAccount)
-                        }
-                    },
-                    enabled = enabled
-                ) { Text("确定") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showSettings = false }) { Text("取消") }
-            }
-        )
     }
 }
 
@@ -1541,7 +1461,7 @@ private fun BridgeScreenPreview() {
             onSelectInstalledGame = {},
             onRefreshApps = {},
             onSelectTransportMode = {},
-            onApplyCompatibility = { _, _ -> },
+            onSaveCompatibility = { _, _ -> },
             onAuthorizeSafDirectory = {},
             onRevokeSafDirectory = {},
             onPrepareIosLogin = {},

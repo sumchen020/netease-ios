@@ -160,7 +160,7 @@ class MainActivity : ComponentActivity() {
                     onSelectInstalledGame = ::selectInstalledGame,
                     onRefreshApps = ::loadInstalledAppsAsync,
                     onSelectTransportMode = ::selectTransportMode,
-                    onApplyCompatibility = ::applyCompatibilityAndPrepare,
+                    onSaveCompatibility = ::saveCompatibility,
                     onAuthorizeSafDirectory = ::authorizeCurrentGameDirectory,
                     onRevokeSafDirectory = ::revokeCurrentGameDirectory,
                     onPrepareIosLogin = ::requestPrepareIosLogin,
@@ -294,11 +294,10 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * Apply both independent compatibility preferences on explicit confirmation.
-     * Only newly generated seed files can use the new settings; never mutate
-     * or delete MPay's existing account-switcher records.
+     * Save only the changed preference; an explicit preparation action is still required.
+     * Never mutate or delete existing game account records.
      */
-    private fun applyCompatibilityAndPrepare(nonEmptyToken: Boolean, rememberAccount: Boolean) {
+    private fun saveCompatibility(nonEmptyToken: Boolean?, rememberAccount: Boolean?) {
         if (uiState.busy || uiState.gameReadyConfirmation) return
         val game = uiState.currentGame ?: run {
             showMessage("请先选择目标网易游戏。", StatusTone.Warning)
@@ -308,17 +307,18 @@ class MainActivity : ComponentActivity() {
             showMessage("目标游戏未安装，无法应用兼容性设置。", StatusTone.Warning)
             return
         }
-        if (uiState.nonEmptyToken == nonEmptyToken &&
-            uiState.rememberAccount == rememberAccount) return
-
         val pkg = game.spec.packageName
-        SeedStorage.setNonEmptyTokenEnabled(this, pkg, nonEmptyToken)
-        SeedStorage.setRememberAccountEnabled(this, pkg, rememberAccount)
+        val nextNonEmptyToken = nonEmptyToken ?: uiState.nonEmptyToken
+        val nextRememberAccount = rememberAccount ?: uiState.rememberAccount
+        if (nextNonEmptyToken == uiState.nonEmptyToken &&
+            nextRememberAccount == uiState.rememberAccount) return
+
+        if (nonEmptyToken != null) SeedStorage.setNonEmptyTokenEnabled(this, pkg, nextNonEmptyToken)
+        if (rememberAccount != null) SeedStorage.setRememberAccountEnabled(this, pkg, nextRememberAccount)
         uiState = uiState.copy(
-            nonEmptyToken = nonEmptyToken,
-            rememberAccount = rememberAccount
+            nonEmptyToken = nextNonEmptyToken,
+            rememberAccount = nextRememberAccount
         )
-        requestPrepareIosLogin()
     }
 
     private fun authorizeCurrentGameDirectory() {
