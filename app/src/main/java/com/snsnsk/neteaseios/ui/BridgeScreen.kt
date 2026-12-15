@@ -1037,13 +1037,6 @@ private fun PrepareIosCard(
                     Text(if (showOptions) "收起" else "更改")
                 }
             }
-            if (hasGame) {
-                Text(
-                    state.transportDetection.summary + "（仅检测组件，实际可用性待验证）",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant
-                )
-            }
             if (showOptions) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     TransportModeOptionItem(
@@ -1497,7 +1490,7 @@ private fun BridgeScreenPreview() {
                     bridge = ComponentAvailability.AVAILABLE,
                     cache = ComponentAvailability.AVAILABLE
                 ),
-                statusMessage = "先在「光·遇」登录目标账号，再点下方按钮一键准备。",
+                statusMessage = "检测到开放的缓存接口，推荐标准缓存。",
                 statusTone = StatusTone.Neutral
             ),
             onOpenGame = {},

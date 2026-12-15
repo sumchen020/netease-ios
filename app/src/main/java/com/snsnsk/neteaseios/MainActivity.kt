@@ -290,7 +290,7 @@ class MainActivity : ComponentActivity() {
         if (uiState.busy || uiState.gameReadyConfirmation) return
         val pkg = uiState.currentGame?.spec?.packageName ?: return
         SeedStorage.setTransportMode(this, pkg, mode)
-        refreshFromPrefs(updateStatusMessage = false)
+        refreshFromPrefs(updateStatusMessage = true)
     }
 
     /**
@@ -773,6 +773,16 @@ class MainActivity : ComponentActivity() {
                     tone = StatusTone.Warning
                 }
 
+                detection.bridgeBlocked -> {
+                    message = detection.summary + "，当前游戏版本可能不支持。"
+                    tone = StatusTone.Warning
+                }
+
+                overrideMode == null && detection.recommendedMode == null -> {
+                    message = detection.summary + "，请确认准备方式。"
+                    tone = StatusTone.Warning
+                }
+
                 state != null && !sameBuild -> {
                     val last = when (state) {
                         "submitted" -> "组件已确认接收"
@@ -806,8 +816,20 @@ class MainActivity : ComponentActivity() {
                 }
 
                 else -> {
-                    message = "先在「$gameName」登录，再点击「检测并准备」。"
-                    tone = StatusTone.Neutral
+                    message = when {
+                        overrideMode != null -> detection.summary
+                        detection.recommendedMode == SeedTransportMode.STANDARD ->
+                            "检测到开放的缓存接口，推荐标准缓存。"
+                        detection.recommendedMode == SeedTransportMode.SAF_MEDIA ->
+                            "未检测到缓存接口，推荐共享目录。"
+                        else -> detection.summary
+                    }
+                    tone = if (detection.recommendedMode == null ||
+                        (mode == SeedTransportMode.SAF_MEDIA && !safAuthorized)) {
+                        StatusTone.Warning
+                    } else {
+                        StatusTone.Neutral
+                    }
                 }
             }
         }
