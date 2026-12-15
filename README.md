@@ -1,4 +1,10 @@
-# 网易游戏 iOS 登录助手 (netease-ios)
+# 网易游戏 iOS 登录助手 · 独立优化版
+
+**独立维护者：** `sumchen020` · **应用包名：** `com.snsnsk.neteaseios`
+
+[本项目源码](https://github.com/sumchen020/netease-ios) · [本项目反馈](https://github.com/sumchen020/netease-ios/issues) · [本项目发布](https://github.com/sumchen020/netease-ios/releases) · [独立维护规范](MAINTENANCE.md)
+
+本项目是基于 GPL-3.0 开源项目的独立优化版本，维护、测试、合并和发布均在本仓库进行，不向上游回传修改或反馈。
 
 在 Android 设备上为同一网易账号的 iOS 角色登录提供准备。实际区服和角色以游戏内显示为准。
 
@@ -139,16 +145,16 @@ app/src/main/
 
 ## 免责声明
 
-本项目仅供个人跨平台游玩本人合法持有的游戏账号及技术学习交流使用。本工具不修改游戏客户端文件、不拦截或收集任何账号密码与登录凭据，请在使用时遵守对应游戏的用户服务协议。
+本项目仅供个人跨平台游玩本人合法持有的游戏账号及技术学习交流使用。本工具不修改游戏客户端文件、不拦截或收集任何账号密码与登录凭据，请在使用时遵守对应游戏的用户服务协议。本软件为第三方非官方工具，可能存在账号限制或封禁风险，不保证账号安全或登录结果。
 
 ---
 
 ## 上游来源
 
-本项目基于 [Naptila/netease-ios](https://github.com/Naptila/netease-ios) 派生，独立维护。保留原项目版权声明及 GPL-3.0 协议。
+本项目基于 [Naptila/netease-ios](https://github.com/Naptila/netease-ios) 派生，由 `sumchen020` 独立维护，与原作者的维护及发布流程分开。保留原项目版权声明及 GPL-3.0 协议；上游仅作为来源署名和必要的只读参考。
 
 ## 开源协议
 
-本项目基于 [GNU General Public License v3.0 (GPL-3.0)](LICENSE) 协议开源，完全免费，禁止倒卖。
+本项目基于 [GNU General Public License v3.0 (GPL-3.0)](LICENSE) 协议开源。本项目维护者免费提供其发布版本；接收者的使用、修改和分发权利以 GPL-3.0 正文为准，不附加禁止收费等额外限制。
 
-你可以自由地使用、修改和分发本项目的源代码，但任何基于本项目的修改版本或衍生作品在分发时，**必须同样以 GPL-3.0 协议开源**，并保留原始版权声明与协议文本。完整协议内容请参阅仓库根目录下的 [LICENSE](LICENSE) 文件，或访问 [GNU GPL v3.0 官方页面](https://www.gnu.org/licenses/gpl-3.0.html)。
+你可以自由地使用、修改和分发本项目的源代码，但分发受 GPL-3.0 约束的修改版本或衍生作品时，须依照许可证提供对应源码、保留适用版权和许可证声明，并注明修改。完整协议内容请参阅仓库根目录下的 [LICENSE](LICENSE) 文件，或访问 [GNU GPL v3.0 官方页面](https://www.gnu.org/licenses/gpl-3.0.html)。
