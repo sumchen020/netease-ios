@@ -16,6 +16,7 @@ import kotlinx.coroutines.withContext
 import me.naptila.neteaseios.bridge.BridgeProtocol
 import me.naptila.neteaseios.bridge.DirectoryAccessRequired
 import me.naptila.neteaseios.bridge.GameSpec
+import me.naptila.neteaseios.bridge.GameTransportDetection
 import me.naptila.neteaseios.bridge.GameTarget
 import me.naptila.neteaseios.bridge.InstalledGame
 import me.naptila.neteaseios.bridge.MpayBridgeSession
@@ -64,7 +65,10 @@ class MainActivity : ComponentActivity() {
                         refreshFromPrefs(updateStatusMessage = false)
 
                         if (shouldResumePrepare) {
-                            if (uiState.currentGame?.spec?.packageName == spec.packageName) {
+                            if (uiState.currentGame?.spec?.packageName == spec.packageName &&
+                                uiState.transportMode == SeedTransportMode.SAF_MEDIA &&
+                                (!uiState.automaticTransport ||
+                                    uiState.transportDetection.recommendedMode == SeedTransportMode.SAF_MEDIA)) {
                                 beginPrepare()
                             } else {
                                 showMessage("已保存目录授权，请重新选择目标游戏。", StatusTone.Warning)
@@ -170,16 +174,11 @@ class MainActivity : ComponentActivity() {
         refreshFromPrefs(updateStatusMessage = true)
     }
 
-    private fun selectTransportMode(mode: SeedTransportMode) {
+    private fun selectTransportMode(mode: SeedTransportMode?) {
         if (uiState.busy) return
-        val pkg = uiState.currentGame?.spec?.packageName
-        if (pkg != null) {
-            SeedStorage.setTransportMode(this, pkg, mode)
-            val granted = SeedStorage.hasValidDirectoryGrant(this, pkg)
-            uiState = uiState.copy(transportMode = mode, safAuthorized = granted)
-        } else {
-            uiState = uiState.copy(transportMode = mode)
-        }
+        val pkg = uiState.currentGame?.spec?.packageName ?: return
+        SeedStorage.setTransportMode(this, pkg, mode)
+        refreshFromPrefs(updateStatusMessage = false)
     }
 
     private fun toggleNonEmptyToken(enabled: Boolean) {
@@ -263,6 +262,25 @@ class MainActivity : ComponentActivity() {
         if (uiState.busy) return
         val spec = uiState.currentGame?.spec ?: run {
             showMessage("请先选择目标游戏。", StatusTone.Warning)
+            return
+        }
+
+        val previousMode = uiState.transportMode
+        refreshFromPrefs(updateStatusMessage = false)
+        if (uiState.currentGame?.installed != true) {
+            showMessage("目标游戏未安装，请重新选择。", StatusTone.Warning)
+            return
+        }
+        if (uiState.transportDetection.bridgeBlocked) {
+            showMessage(uiState.transportDetection.summary, StatusTone.Warning)
+            return
+        }
+        if (uiState.automaticTransport && uiState.transportDetection.recommendedMode == null) {
+            showMessage(uiState.transportDetection.summary + "，请手动确认准备方式。", StatusTone.Warning)
+            return
+        }
+        if (uiState.transportMode != previousMode) {
+            showMessage("游戏接口状态已变化，请确认新的准备方式后重试。", StatusTone.Warning)
             return
         }
 
@@ -359,6 +377,9 @@ class MainActivity : ComponentActivity() {
                 detectedGameId = null,
                 submittedCurrent = false,
                 unconfirmedCurrent = false,
+                automaticTransport = true,
+                transportDetection = GameTransportDetection(),
+                transportMode = SeedTransportMode.STANDARD,
                 safAuthorized = false,
                 statusMessage = if (updateStatusMessage && !uiState.busy) "请先选择目标网易游戏。" else uiState.statusMessage,
                 statusTone = if (updateStatusMessage && !uiState.busy) StatusTone.Neutral else uiState.statusTone
@@ -375,7 +396,10 @@ class MainActivity : ComponentActivity() {
         val currentOpMatches = p.getString("operation", "new") == p.getString("completed_operation", "old")
         val submittedCurrent = state == "submitted" && currentOpMatches
         val unconfirmedCurrent = state == "unconfirmed" && currentOpMatches
-        val mode = SeedStorage.getTransportMode(this, pkg)
+        val overrideMode = SeedStorage.getTransportOverride(this, pkg)
+        val detection = if (current.installed) GameTarget.detectTransport(this, current.spec)
+            else GameTransportDetection()
+        val mode = overrideMode ?: detection.recommendedMode ?: SeedTransportMode.STANDARD
         val nonEmptyToken = SeedStorage.isNonEmptyTokenEnabled(this, pkg)
         val rememberAccount = SeedStorage.isRememberAccountEnabled(this, pkg)
         val safAuthorized = SeedStorage.hasValidDirectoryGrant(this, pkg)
@@ -417,6 +441,8 @@ class MainActivity : ComponentActivity() {
             submittedCurrent = submittedCurrent,
             unconfirmedCurrent = unconfirmedCurrent,
             transportMode = mode,
+            automaticTransport = overrideMode == null,
+            transportDetection = detection,
             nonEmptyToken = nonEmptyToken,
             rememberAccount = rememberAccount,
             safAuthorized = safAuthorized,
