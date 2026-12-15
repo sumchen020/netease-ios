@@ -21,9 +21,7 @@ enum class ComponentAvailability { AVAILABLE, ABSENT, RESTRICTED, UNKNOWN }
 
 data class GameTransportDetection(
     val bridge: ComponentAvailability = ComponentAvailability.UNKNOWN,
-    val cache: ComponentAvailability = ComponentAvailability.UNKNOWN,
-    // Declaration only; this does not indicate that a new preparation method is supported.
-    val uniDeepLinkDeclared: Boolean? = null
+    val cache: ComponentAvailability = ComponentAvailability.UNKNOWN
 ) {
     val recommendedMode: SeedTransportMode?
         get() = if (bridge != ComponentAvailability.AVAILABLE) null else when (cache) {
@@ -34,9 +32,9 @@ data class GameTransportDetection(
 
     val summary: String
         get() = when {
-            bridge == ComponentAvailability.ABSENT -> "未检测到所需游戏网页桥"
+            bridge == ComponentAvailability.ABSENT -> "未检测到经典模式所需游戏网页桥"
             bridge == ComponentAvailability.RESTRICTED -> "游戏网页桥未开放或受限"
-            bridge == ComponentAvailability.UNKNOWN -> "无法确认游戏网页桥状态"
+            bridge == ComponentAvailability.UNKNOWN -> "无法确认经典模式网页桥状态"
             cache == ComponentAvailability.AVAILABLE -> "检测到开放的缓存接口"
             cache == ComponentAvailability.ABSENT -> "未检测到缓存接口"
             cache == ComponentAvailability.RESTRICTED -> "缓存接口存在但受限，请手动确认"
@@ -77,6 +75,17 @@ data class GameTarget(
             val pm = context.packageManager
             if (!BridgeProtocol.isValidPackageName(spec.packageName)) return GameTransportDetection()
             val pkg = spec.packageName
+            // A missing or inaccessible package is not evidence that its components are absent.
+            val selectedPackage = try {
+                getPackageInfo(pm, pkg)
+            } catch (_: Exception) {
+                return GameTransportDetection()
+            }
+            val app = selectedPackage.applicationInfo ?: return GameTransportDetection()
+            if (selectedPackage.packageName != pkg) return GameTransportDetection()
+            if (!app.enabled) {
+                return GameTransportDetection(bridge = ComponentAvailability.RESTRICTED)
+            }
             fun allowed(permission: String?): Boolean = permission.isNullOrEmpty() ||
                 pm.checkPermission(permission, context.packageName) == PackageManager.PERMISSION_GRANTED
 
@@ -109,7 +118,9 @@ data class GameTarget(
                 when {
                     declared == null && resolved == null -> ComponentAvailability.ABSENT
                     declared == null || resolved == null -> ComponentAvailability.RESTRICTED
-                    resolved.packageName != pkg || !resolved.exported || !resolved.enabled ||
+                    declared.packageName != pkg || resolved.packageName != pkg ||
+                        !declared.exported || !declared.enabled ||
+                        !resolved.exported || !resolved.enabled ||
                         !resolved.applicationInfo.enabled || !allowed(resolved.readPermission) ||
                         !allowed(resolved.writePermission) ||
                         resolved.pathPermissions.orEmpty().any {
@@ -120,35 +131,7 @@ data class GameTarget(
             } catch (_: Exception) {
                 ComponentAvailability.UNKNOWN
             }
-            return GameTransportDetection(bridge, cache, detectUniDeepLinkDeclaration(pm, pkg))
-        }
-
-        /** Read only the selected package's declared activities, including aliases. */
-        @Suppress("DEPRECATION")
-        private fun detectUniDeepLinkDeclaration(pm: PackageManager, pkg: String): Boolean? {
-            return try {
-                val flags = PackageManager.GET_ACTIVITIES or PackageManager.MATCH_DISABLED_COMPONENTS
-                val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(flags.toLong()))
-                } else {
-                    pm.getPackageInfo(pkg, flags)
-                }
-                fun isUniDeepLink(raw: String?): Boolean {
-                    if (raw.isNullOrBlank()) return false
-                    val name = when {
-                        raw.startsWith(".") -> "$pkg$raw"
-                        !raw.contains('.') -> "$pkg.$raw"
-                        else -> raw
-                    }
-                    return name.endsWith(".UniDeepLinkActivity")
-                }
-                info.activities.orEmpty().any { activity ->
-                    activity.packageName == pkg &&
-                        (isUniDeepLink(activity.name) || isUniDeepLink(activity.targetActivity))
-                }
-            } catch (_: Exception) {
-                null
-            }
+            return GameTransportDetection(bridge, cache)
         }
 
         fun verify(context: Context, spec: GameSpec): GameTarget {
