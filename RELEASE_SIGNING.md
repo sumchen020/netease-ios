@@ -42,6 +42,8 @@ Base64 **不是加密**，不可将其公开上传仓库、Issue 或分享链接
 
 ## 3. 正式发布步骤
 
+仅在 `sumchen020/netease-ios` 中配置签名 Secrets 和执行发布；不要在上游仓库创建标签、发布或 PR。
+
 合并发布准备 PR 后，打开 GitHub 仓库 → Actions → **Release APK** → Run workflow：
 - Branch 选择 `main`
 - `release_tag` 填写 `v1.4.1`

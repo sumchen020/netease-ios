@@ -1,6 +1,6 @@
 # 网易游戏 iOS 登录助手 v1.4.1
 
-本次为基于 v1.4.0 的独立应用更新，尚待 APK 构建及实机验收。
+本次为 `sumchen020/netease-ios` 基于 v1.4.0 的独立应用更新，尚待 APK 构建及实机验收。仅在本仓库维护和发布，原始项目来源与 GPL-3.0 许可保持不变。详见 [独立维护规范](MAINTENANCE.md)。
 
 ## 本次更新
 - 应用标识、Android namespace 和 Kotlin 源码包路径统一为 `com.snsnsk.neteaseios`。

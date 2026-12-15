@@ -1,6 +1,13 @@
 # AGENTS.md
 
-Guidelines for AI coding agents working on `netease-ios`.
+Guidelines for AI coding agents working on `netease-ios`, independently maintained by `sumchen020`.
+
+## Repository ownership and write boundary
+
+- All writes, commits, branches, PRs, issues, comments, tags, releases and build operations must target `sumchen020/netease-ios` only. For PRs, both the head and base repositories must be this repository.
+- Never push, open PRs or issues, post comments, report changes, or automatically synchronize changes back to `Naptila/netease-ios` or any other upstream repository. Upstream is attribution and optional read-only reference only.
+- Verify repository and branch before every write. Keep the independent namespace, fixed release signing, existing optimizations and device regression gates. Preserve GPL-3.0 and applicable original copyright notices.
+- See [MAINTENANCE.md](MAINTENANCE.md) for the permanent independent maintenance policy.
 
 ## Project Overview
 
