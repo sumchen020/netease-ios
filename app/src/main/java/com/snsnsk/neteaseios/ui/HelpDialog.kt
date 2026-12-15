@@ -75,7 +75,7 @@ internal fun HelpDialog(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        "选择游戏 → 打开游戏 → 确认登录 → 检测并准备 iOS 登录 → 返回游戏重新登录并核对角色。",
+                        "选择游戏 → 确认准备方式 → 开始准备 iOS 登录 → 在游戏内确认已登录 → 返回游戏重新登录并核对角色。",
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Text(
@@ -101,6 +101,10 @@ internal fun HelpDialog(
                     HelpFaq(
                         title = "如何切回安卓角色？",
                         answer = "在游戏「切换账号」列表中删除该账号的本地登录记录，再使用原账号重新登录。"
+                    )
+                    HelpFaq(
+                        title = "如何选择准备方式？",
+                        answer = "默认自动识别游戏组件：开放缓存接口时推荐标准缓存，未检测到接口时推荐共享目录。无法确认时请手动选择；组件检测不保证登录成功。已有手动设置会按游戏保留。"
                     )
                     HelpFaq(
                         title = "如何更换授权目录？",
