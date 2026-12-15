@@ -76,6 +76,8 @@ import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.snsnsk.neteaseios.bridge.GameSpec
+import com.snsnsk.neteaseios.bridge.ComponentAvailability
+import com.snsnsk.neteaseios.bridge.GameTransportDetection
 import com.snsnsk.neteaseios.bridge.GameTarget
 import com.snsnsk.neteaseios.bridge.InstalledGame
 import com.snsnsk.neteaseios.bridge.SeedTransportMode
@@ -113,6 +115,8 @@ data class BridgeUiState(
     val submittedCurrent: Boolean = false,
     val unconfirmedCurrent: Boolean = false,
     val transportMode: SeedTransportMode = SeedTransportMode.STANDARD,
+    val automaticTransport: Boolean = true,
+    val transportDetection: GameTransportDetection = GameTransportDetection(),
     val nonEmptyToken: Boolean = false,
     val safAuthorized: Boolean = false,
     val gameReadyConfirmation: Boolean = false,
@@ -129,7 +133,7 @@ fun BridgeScreen(
     onOpenGame: () -> Unit,
     onSelectInstalledGame: (InstalledGame) -> Unit,
     onRefreshApps: () -> Unit,
-    onSelectTransportMode: (SeedTransportMode) -> Unit,
+    onSelectTransportMode: (SeedTransportMode?) -> Unit,
     onApplyNonEmptyToken: (Boolean) -> Unit,
     onAuthorizeSafDirectory: () -> Unit,
     onRevokeSafDirectory: () -> Unit,
@@ -522,7 +526,9 @@ private fun HeroHeaderCard(
                     )
 
                     val (modeLabel, modeTone) =
-                        if (state.transportMode == SeedTransportMode.SAF_MEDIA) {
+                        if (state.automaticTransport && state.transportDetection.recommendedMode == null) {
+                            "方式待确认" to StatusTone.Warning
+                        } else if (state.transportMode == SeedTransportMode.SAF_MEDIA) {
                             if (state.safAuthorized) "目录已授权" to StatusTone.Success
                             else "目录待授权" to StatusTone.Warning
                         } else {
@@ -981,7 +987,7 @@ private fun StatusFeedbackBanner(
 private fun PrepareIosCard(
     state: BridgeUiState,
     dark: Boolean,
-    onSelectTransportMode: (SeedTransportMode) -> Unit,
+    onSelectTransportMode: (SeedTransportMode?) -> Unit,
     onAuthorizeSafDirectory: () -> Unit,
     onPrepareIosLogin: () -> Unit
 ) {
@@ -1017,27 +1023,48 @@ private fun PrepareIosCard(
             )
 
             var showOptions by remember(state.currentGame?.spec?.packageName) { mutableStateOf(false) }
-            val modeName = if (state.transportMode == SeedTransportMode.STANDARD) "标准缓存" else "共享目录"
+            val resolvedMode = if (state.automaticTransport) state.transportDetection.recommendedMode
+                else state.transportMode
+            val modeName = when (resolvedMode) {
+                SeedTransportMode.STANDARD -> "标准缓存"
+                SeedTransportMode.SAF_MEDIA -> "共享目录"
+                null -> "待确认"
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("当前方式：$modeName", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                val prefix = if (state.automaticTransport) "自动识别" else "手动选择"
+                Text("$prefix：$modeName", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                 TextButton(onClick = { showOptions = !showOptions }, enabled = !state.busy && hasGame) {
                     Text(if (showOptions) "收起" else "更改")
                 }
             }
+            if (hasGame) {
+                Text(
+                    state.transportDetection.summary + "（仅检测组件，实际可用性待验证）",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant
+                )
+            }
             if (showOptions) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     TransportModeOptionItem(
-                        title = "标准缓存（其他网易游戏默认）",
-                        description = "适用于光·遇等大多数官服游戏",
-                        selected = state.transportMode == SeedTransportMode.STANDARD,
+                        title = "自动识别（推荐）",
+                        description = "根据游戏组件推荐方式，不确定时手动选择",
+                        selected = state.automaticTransport,
+                        enabled = !state.busy,
+                        onClick = { onSelectTransportMode(null) }
+                    )
+                    TransportModeOptionItem(
+                        title = "标准缓存",
+                        description = "适用于开放缓存接口的游戏",
+                        selected = !state.automaticTransport && state.transportMode == SeedTransportMode.STANDARD,
                         enabled = !state.busy,
                         onClick = { onSelectTransportMode(SeedTransportMode.STANDARD) }
                     )
 
                     TransportModeOptionItem(
-                        title = "共享目录（阴阳师默认）",
-                        description = "授权 Android/media 写入，适配无缓存接口游戏",
-                        selected = state.transportMode == SeedTransportMode.SAF_MEDIA,
+                        title = "共享目录（SAF）",
+                        description = "适用于未开放缓存接口的游戏，需目录授权",
+                        selected = !state.automaticTransport && state.transportMode == SeedTransportMode.SAF_MEDIA,
                         enabled = !state.busy,
                         onClick = { onSelectTransportMode(SeedTransportMode.SAF_MEDIA) }
                     )
@@ -1047,7 +1074,7 @@ private fun PrepareIosCard(
 
             // Once the game has a valid saved grant, keep the preparation card compact.
             // Revoke via the header's "目录已授权" chip to show this prompt again.
-            if (hasGame && state.transportMode == SeedTransportMode.SAF_MEDIA && !state.safAuthorized) {
+            if (hasGame && resolvedMode == SeedTransportMode.SAF_MEDIA && !state.safAuthorized) {
                 Surface(
                     shape = RoundedCornerShape(13.dp),
                     color = scheme.surfaceVariant.copy(alpha = if (dark) 0.5f else 0.65f),
@@ -1085,7 +1112,8 @@ private fun PrepareIosCard(
             Button(
                 onClick = onPrepareIosLogin,
                 enabled = !state.busy && state.currentGame?.installed == true &&
-                    (state.transportMode != SeedTransportMode.SAF_MEDIA || state.safAuthorized),
+                    !state.transportDetection.bridgeBlocked && resolvedMode != null &&
+                    (resolvedMode != SeedTransportMode.SAF_MEDIA || state.safAuthorized),
                 shape = RoundedCornerShape(15.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = scheme.primary),
                 contentPadding = PaddingValues(vertical = 15.dp, horizontal = 20.dp),
@@ -1464,6 +1492,10 @@ private fun BridgeScreenPreview() {
                     spec = GameSpec(packageName = "com.netease.sky", displayName = "光·遇", gameId = "ma75"),
                     versionName = "0.16.8",
                     installed = true
+                ),
+                transportDetection = GameTransportDetection(
+                    bridge = ComponentAvailability.AVAILABLE,
+                    cache = ComponentAvailability.AVAILABLE
                 ),
                 statusMessage = "先在「光·遇」登录目标账号，再点下方按钮一键准备。",
                 statusTone = StatusTone.Neutral
