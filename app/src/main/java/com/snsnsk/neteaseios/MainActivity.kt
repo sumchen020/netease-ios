@@ -51,6 +51,7 @@ class MainActivity : ComponentActivity() {
     // independently gates every write.
     private var pendingGameVisitPackage: String? = null
     private var pendingGameVisitForPrepare: Boolean = false
+    private var pendingPrepareMode: SeedTransportMode? = null
     private var pendingGameVisitPaused: Boolean = false
     private var lastReturnedGamePackage: String? = null
     private var lastReturnedGameTimeMs: Long = 0L
@@ -136,6 +137,9 @@ class MainActivity : ComponentActivity() {
                 resumePrepareAfterGrant = savedInstanceState.getBoolean("directory_resume_prepare", false)
                 uiState = uiState.copy(busy = true)
             }
+        }
+        pendingPrepareMode = savedInstanceState?.getString("pending_prepare_mode")?.let { saved ->
+            SeedTransportMode.entries.firstOrNull { it.prefValue == saved }
         }
         savedInstanceState?.getString("pending_game_visit_package")
             ?.takeIf(BridgeProtocol::isValidPackageName)?.let {
@@ -239,6 +243,7 @@ class MainActivity : ComponentActivity() {
             outState.putString("directory_name", it.displayName)
             outState.putBoolean("directory_resume_prepare", resumePrepareAfterGrant)
         }
+        pendingPrepareMode?.let { outState.putString("pending_prepare_mode", it.prefValue) }
         pendingGameVisitPackage?.let {
             outState.putString("pending_game_visit_package", it)
             outState.putBoolean("pending_game_visit_for_prepare", pendingGameVisitForPrepare)
@@ -392,8 +397,13 @@ class MainActivity : ComponentActivity() {
             showMessage("游戏未安装，请先安装或重新选择。", StatusTone.Warning)
             return
         }
+        val modeBeforeCheck = uiState.transportMode
         refreshFromPrefs(updateStatusMessage = false)
         if (!checkTransportSelection()) return
+        if (uiState.transportMode != modeBeforeCheck) {
+            showMessage("游戏接口状态已变化，请确认新的准备方式后重试。", StatusTone.Warning)
+            return
+        }
         // Always bring the selected game to the foreground for user confirmation.
         // Launcher intent may resume an existing game; it is not a process-status API.
         if (!Settings.canDrawOverlays(this) &&
@@ -423,6 +433,7 @@ class MainActivity : ComponentActivity() {
     private fun launchGameForVisit(spec: GameSpec, forPrepare: Boolean) {
         if (uiState.busy) return
         if (forPrepare && !checkTransportSelection()) return
+        pendingPrepareMode = if (forPrepare) uiState.transportMode else null
         pendingGameVisitPackage = spec.packageName
         pendingGameVisitForPrepare = forPrepare
         pendingGameVisitPaused = false
@@ -541,7 +552,8 @@ class MainActivity : ComponentActivity() {
     private fun beginPrepare(reopenGameBeforeBridge: Boolean = false) {
         if (uiState.busy) return
         val game = uiState.currentGame ?: return
-        val modeBeforeCheck = uiState.transportMode
+        val modeBeforeCheck = pendingPrepareMode ?: uiState.transportMode
+        pendingPrepareMode = null
         refreshFromPrefs(updateStatusMessage = false)
         if (!checkTransportSelection()) return
         if (uiState.transportMode != modeBeforeCheck) {

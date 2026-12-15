@@ -76,6 +76,7 @@ import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.snsnsk.neteaseios.bridge.GameSpec
+import com.snsnsk.neteaseios.bridge.ComponentAvailability
 import com.snsnsk.neteaseios.bridge.GameTransportDetection
 import com.snsnsk.neteaseios.bridge.GameTarget
 import com.snsnsk.neteaseios.bridge.InstalledGame
@@ -1491,6 +1492,10 @@ private fun BridgeScreenPreview() {
                     spec = GameSpec(packageName = "com.netease.sky", displayName = "光·遇", gameId = "ma75"),
                     versionName = "0.16.8",
                     installed = true
+                ),
+                transportDetection = GameTransportDetection(
+                    bridge = ComponentAvailability.AVAILABLE,
+                    cache = ComponentAvailability.AVAILABLE
                 ),
                 statusMessage = "先在「光·遇」登录目标账号，再点下方按钮一键准备。",
                 statusTone = StatusTone.Neutral
