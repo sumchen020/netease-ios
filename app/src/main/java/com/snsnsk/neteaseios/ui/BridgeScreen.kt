@@ -1059,7 +1059,7 @@ private fun PrepareIosCard(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     TransportModeOptionItem(
                         title = "自动识别（推荐）",
-                        description = "自动检测并推荐准备方式",
+                        description = "仅检测经典模式所需组件并推荐准备方式",
                         selected = state.automaticTransport,
                         enabled = !state.busy,
                         onClick = { onSelectTransportMode(null) }
@@ -1132,7 +1132,7 @@ private fun PrepareIosCard(
                 )
                 CompatibilitySwitchRow(
                     title = "旧版组件记住标记（决战！平安京适用）",
-                    description = "默认关闭，仅旧版组件适用",
+                    description = "默认关闭；其他游戏开启可能隐藏切换账号记录，导致需要重新登录",
                     checked = state.rememberAccount,
                     enabled = compatibilityEnabled,
                     onCheckedChange = { onSaveCompatibility(null, it) }
@@ -1160,7 +1160,7 @@ private fun PrepareIosCard(
                         state.busy -> "处理中…"
                         !hasGame -> "请先选择游戏"
                         state.currentGame?.installed != true -> "游戏未安装"
-                        state.transportDetection.bridgeBlocked -> "游戏网页桥不可用"
+                        state.transportDetection.bridgeBlocked -> "经典模式网页桥不可用"
                         resolvedMode == null -> "请确认准备方式"
                         resolvedMode == SeedTransportMode.SAF_MEDIA && !state.safAuthorized -> "请先授权目录"
                         else -> "开始准备 iOS 登录"

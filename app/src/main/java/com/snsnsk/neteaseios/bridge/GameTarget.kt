@@ -32,9 +32,9 @@ data class GameTransportDetection(
 
     val summary: String
         get() = when {
-            bridge == ComponentAvailability.ABSENT -> "未检测到所需游戏网页桥"
+            bridge == ComponentAvailability.ABSENT -> "未检测到经典模式所需游戏网页桥"
             bridge == ComponentAvailability.RESTRICTED -> "游戏网页桥未开放或受限"
-            bridge == ComponentAvailability.UNKNOWN -> "无法确认游戏网页桥状态"
+            bridge == ComponentAvailability.UNKNOWN -> "无法确认经典模式网页桥状态"
             cache == ComponentAvailability.AVAILABLE -> "检测到开放的缓存接口"
             cache == ComponentAvailability.ABSENT -> "未检测到缓存接口"
             cache == ComponentAvailability.RESTRICTED -> "缓存接口存在但受限，请手动确认"
@@ -75,6 +75,17 @@ data class GameTarget(
             val pm = context.packageManager
             if (!BridgeProtocol.isValidPackageName(spec.packageName)) return GameTransportDetection()
             val pkg = spec.packageName
+            // A missing or inaccessible package is not evidence that its components are absent.
+            val selectedPackage = try {
+                getPackageInfo(pm, pkg)
+            } catch (_: Exception) {
+                return GameTransportDetection()
+            }
+            val app = selectedPackage.applicationInfo ?: return GameTransportDetection()
+            if (selectedPackage.packageName != pkg) return GameTransportDetection()
+            if (!app.enabled) {
+                return GameTransportDetection(bridge = ComponentAvailability.RESTRICTED)
+            }
             fun allowed(permission: String?): Boolean = permission.isNullOrEmpty() ||
                 pm.checkPermission(permission, context.packageName) == PackageManager.PERMISSION_GRANTED
 
@@ -107,7 +118,9 @@ data class GameTarget(
                 when {
                     declared == null && resolved == null -> ComponentAvailability.ABSENT
                     declared == null || resolved == null -> ComponentAvailability.RESTRICTED
-                    resolved.packageName != pkg || !resolved.exported || !resolved.enabled ||
+                    declared.packageName != pkg || resolved.packageName != pkg ||
+                        !declared.exported || !declared.enabled ||
+                        !resolved.exported || !resolved.enabled ||
                         !resolved.applicationInfo.enabled || !allowed(resolved.readPermission) ||
                         !allowed(resolved.writePermission) ||
                         resolved.pathPermissions.orEmpty().any {
