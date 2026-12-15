@@ -4,11 +4,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -75,96 +73,50 @@ internal fun HelpDialog(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        "选择游戏 → 确认准备方式 → 开始准备 iOS 登录 → 在游戏内确认已登录 → 返回游戏重新登录并核对角色。",
+                        "选择游戏 → 确认准备方式 → 开始准备 → 按提示确认 → 回游戏重新登录并核对角色。",
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Text(
-                        "提示：确认浮窗仅用于继续操作，助手仍通过游戏接口核验账号；SDK 无回调时不能判定 iOS 登录成功。",
+                        "若已打开游戏登录弹窗，请先关闭再重新打开。组件回执不代表最终登录成功。",
                         style = MaterialTheme.typography.bodySmall,
                         color = scheme.onSurfaceVariant
                     )
 
                     HorizontalDivider()
-                    Text(
-                        "常见问题",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
+                    Text("常见问题", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    HelpFaq(
+                        title = "原账号未显示？",
+                        answer = "重新打开游戏登录入口；必要时正常登录原账号。不要清除游戏数据。"
                     )
                     HelpFaq(
-                        title = "切换账号后，如何恢复 iOS 角色？",
-                        answer = "切号后如果变回安卓角色，在游戏「切换账号」列表中找到原账号，再点击登录一次，尝试恢复 iOS 角色。"
+                        title = "需要更换目录？",
+                        answer = "点击首页「目录已授权」取消授权，再重新选择目录。"
                     )
                     HelpFaq(
-                        title = "原账号从快捷登录列表消失怎么办？",
-                        answer = "原账号未显示在快捷登录列表。请关闭当前弹窗，重新打开游戏登录入口；若仍未显示，请使用原网易账号登录，再核对区服和角色。不要为此清除游戏数据。"
+                        title = "通信超时？",
+                        answer = "检查省电模式与助手后台运行限制，按系统提示处理后重试。"
                     )
-                    HelpFaq(
-                        title = "如何切回安卓角色？",
-                        answer = "在游戏「切换账号」列表中删除该账号的本地登录记录，再使用原账号重新登录。"
-                    )
-                    HelpFaq(
-                        title = "如何选择准备方式？",
-                        answer = "默认自动识别游戏组件：开放缓存接口时推荐标准缓存，未检测到接口时推荐共享目录。无法确认时请手动选择；组件检测不保证登录成功。已有手动设置会按游戏保留。"
-                    )
-                    HelpFaq(
-                        title = "如何更换授权目录？",
-                        answer = "在助手首页点击游戏下方的「目录已授权」，确认「取消授权」后，准备区域会重新显示目录授权入口。点击「授权」，选择需要使用的目录并确认即可。"
-                    )
-                    HelpFaq(
-                        title = "游戏桥接通信超时怎么办？",
-                        answer = "请先返回游戏保持登录状态，检查是否开启省电模式。若反复出现通信超时，可在系统「应用信息 → 电池」中检查助手的后台限制，必要时设为「不限制」后重试。不同手机设置名称可能不同。"
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = scheme.surfaceVariant.copy(alpha = 0.6f)
-                    ) {
-                        Text(
-                            "切换角色前，请确保能够重新登录原账号。更换目录授权不会删除游戏文件；实际角色以游戏内显示为准。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = scheme.onSurfaceVariant,
-                            modifier = Modifier.padding(12.dp)
-                        )
-                    }
-
-                    HorizontalDivider()
-                    Text(
-                        "相关链接",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        TextButton(
-                            onClick = {
-                                runCatching {
-                                    uriHandler.openUri("https://github.com/Naptila/netease-ios")
-                                }
-                            }
-                        ) { Text("GitHub") }
-                        TextButton(
-                            onClick = {
-                                runCatching {
-                                    uriHandler.openUri("https://space.bilibili.com/330170655")
-                                }
-                            }
-                        ) { Text("BiliBili") }
-                    }
                     if (diagnosticsAvailable) {
-                        TextButton(onClick = onOpenDiagnostics) { Text("遇到问题？查看诊断日志") }
+                        TextButton(onClick = onOpenDiagnostics) { Text("查看诊断日志") }
                     }
 
                     HorizontalDivider()
                     Text(
-                        "关于",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
+                        "第三方非官方工具，使用存在账号风险。请遵守游戏服务协议，最终结果以游戏内显示为准。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant
                     )
                     Text(
-                        "应用版本 ${BuildConfig.VERSION_NAME}（${BuildConfig.VERSION_CODE}）\n" +
-                            "构建类型 ${BuildConfig.BUILD_TYPE}\n" +
-                            "Actions 构建编号 ${BuildConfig.ACTIONS_RUN_NUMBER.ifEmpty { "未记录" }}\n" +
-                            "提交 SHA ${BuildConfig.SOURCE_COMMIT.ifEmpty { "未记录" }}",
-                        style = MaterialTheme.typography.bodyMedium
+                        "版本 ${BuildConfig.VERSION_NAME}（${BuildConfig.VERSION_CODE}） · ${BuildConfig.BUILD_TYPE}\n" +
+                            "构建 ${BuildConfig.ACTIONS_RUN_NUMBER.ifEmpty { "未记录" }} · ${BuildConfig.SOURCE_COMMIT.take(7).ifEmpty { "未记录" }}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant
                     )
+                    TextButton(
+                        onClick = {
+                            runCatching { uriHandler.openUri("https://github.com/sumchen020/netease-ios#readme") }
+                        }
+                    ) { Text("完整说明与开源信息") }
                 }
             }
         }
