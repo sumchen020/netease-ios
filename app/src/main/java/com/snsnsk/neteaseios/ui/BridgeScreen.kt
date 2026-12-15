@@ -911,7 +911,7 @@ private fun StatusFeedbackBanner(
             (message.startsWith("请求已发送") || message.startsWith("上次请求已发送") ||
                 message.startsWith("已提交 iOS 登录准备") || message.startsWith("兼容模式已提交 iOS 登录准备")) ->
             "请求已发送，待游戏内核对"
-        message.length > 42 -> "先登录游戏账号，再点击「检测并准备」"
+        message.length > 42 -> "请查看操作详情"
         else -> message
     }
     var showDetails by remember { mutableStateOf(false) }
@@ -1119,7 +1119,15 @@ private fun PrepareIosCard(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "检测并准备 iOS 登录",
+                    text = when {
+                        state.busy -> "处理中…"
+                        !hasGame -> "请先选择游戏"
+                        state.currentGame?.installed != true -> "游戏未安装"
+                        state.transportDetection.bridgeBlocked -> "游戏网页桥不可用"
+                        resolvedMode == null -> "请确认准备方式"
+                        resolvedMode == SeedTransportMode.SAF_MEDIA && !state.safAuthorized -> "请先授权目录"
+                        else -> "开始准备 iOS 登录"
+                    },
                     style = MaterialTheme.typography.labelLarge
                 )
             }

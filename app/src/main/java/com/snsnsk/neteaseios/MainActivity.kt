@@ -541,7 +541,7 @@ class MainActivity : ComponentActivity() {
         uiState = uiState.copy(gameReadyConfirmation = false)
         lastReturnedGamePackage = null
         lastReturnedGameTimeMs = 0L
-        showMessage("已取消准备，可重新检测并准备。", StatusTone.Neutral)
+        showMessage("已取消准备，可重新开始。", StatusTone.Neutral)
     }
 
     private companion object {

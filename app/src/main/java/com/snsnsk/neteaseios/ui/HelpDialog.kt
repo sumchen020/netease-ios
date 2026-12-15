@@ -75,7 +75,7 @@ internal fun HelpDialog(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        "选择游戏 → 打开游戏 → 确认登录 → 检测并准备 iOS 登录 → 返回游戏重新登录并核对角色。",
+                        "选择游戏 → 确认准备方式 → 开始准备 iOS 登录 → 在游戏内确认已登录 → 返回游戏重新登录并核对角色。",
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Text(
