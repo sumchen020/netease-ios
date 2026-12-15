@@ -623,16 +623,15 @@ private fun InstalledAppPickerDialog(
 ) {
     val scheme = MaterialTheme.colorScheme
     var query by remember { mutableStateOf("") }
+    var onlyNetease by remember { mutableStateOf(false) }
 
-    val filteredApps = remember(installedApps, query) {
+    val filteredApps = remember(installedApps, query, onlyNetease) {
         val trimmed = query.trim()
-        if (trimmed.isEmpty()) {
-            installedApps
-        } else {
-            installedApps.filter {
-                it.spec.displayName.contains(trimmed, ignoreCase = true) ||
-                    it.spec.packageName.contains(trimmed, ignoreCase = true)
-            }
+        installedApps.filter { app ->
+            (!onlyNetease || app.spec.packageName.startsWith("com.netease.")) &&
+                (trimmed.isEmpty() ||
+                    app.spec.displayName.contains(trimmed, ignoreCase = true) ||
+                    app.spec.packageName.contains(trimmed, ignoreCase = true))
         }
     }
 
@@ -664,12 +663,12 @@ private fun InstalledAppPickerDialog(
                 ) {
                     Column {
                         Text(
-                            text = "选择网易游戏",
+                            text = "选择应用",
                             style = MaterialTheme.typography.titleMedium,
                             color = scheme.onSurface
                         )
                         Text(
-                            text = "仅显示本机已安装的 com.netease.* 应用",
+                            text = "仅支持兼容的游戏客户端",
                             style = MaterialTheme.typography.bodySmall,
                             color = scheme.onSurfaceVariant
                         )
@@ -707,6 +706,22 @@ private fun InstalledAppPickerDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        "仅显示网易应用",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(
+                        checked = onlyNetease,
+                        onCheckedChange = { onlyNetease = it }
+                    )
+                }
+
                 if (filteredApps.isEmpty()) {
                     Surface(
                         shape = RoundedCornerShape(14.dp),
@@ -714,7 +729,11 @@ private fun InstalledAppPickerDialog(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = if (loading) "正在读取网易游戏…" else "没有找到匹配的网易游戏。",
+                            text = when {
+                                loading -> "正在读取已安装应用…"
+                                onlyNetease -> "没有找到匹配的网易应用。"
+                                else -> "没有找到匹配的应用。"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = scheme.onSurfaceVariant,
                             modifier = Modifier.padding(16.dp)
