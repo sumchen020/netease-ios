@@ -103,7 +103,7 @@ jobs:
           RELEASE_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          bash ./gradlew :app:assembleRelease --no-daemon --stacktrace
+          bash ./gradlew :app:assembleRelease --no-daemon --no-configuration-cache --stacktrace
 
       - name: Verify version, package, signing certificate and checksum
         shell: bash
