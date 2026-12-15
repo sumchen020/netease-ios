@@ -1059,14 +1059,14 @@ private fun PrepareIosCard(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     TransportModeOptionItem(
                         title = "自动识别（推荐）",
-                        description = "根据游戏组件推荐方式，不确定时手动选择",
+                        description = "自动检测并推荐准备方式",
                         selected = state.automaticTransport,
                         enabled = !state.busy,
                         onClick = { onSelectTransportMode(null) }
                     )
                     TransportModeOptionItem(
                         title = "标准缓存",
-                        description = "适用于开放缓存接口的游戏",
+                        description = "适用于光·遇等大多数官服游戏",
                         selected = !state.automaticTransport && state.transportMode == SeedTransportMode.STANDARD,
                         enabled = !state.busy,
                         onClick = { onSelectTransportMode(SeedTransportMode.STANDARD) }
@@ -1074,7 +1074,7 @@ private fun PrepareIosCard(
 
                     TransportModeOptionItem(
                         title = "共享目录（SAF）",
-                        description = "适用于未开放缓存接口的游戏，需目录授权",
+                        description = "适用于阴阳师等无缓存接口游戏",
                         selected = !state.automaticTransport && state.transportMode == SeedTransportMode.SAF_MEDIA,
                         enabled = !state.busy,
                         onClick = { onSelectTransportMode(SeedTransportMode.SAF_MEDIA) }
@@ -1125,13 +1125,13 @@ private fun PrepareIosCard(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 CompatibilitySwitchRow(
                     title = "非空占位凭证",
-                    description = "默认关闭，按需使用",
+                    description = "默认关闭，特殊版本按需使用",
                     checked = state.nonEmptyToken,
                     enabled = compatibilityEnabled,
                     onCheckedChange = { onSaveCompatibility(it, null) }
                 )
                 CompatibilitySwitchRow(
-                    title = "旧版组件兼容",
+                    title = "旧版组件记住标记（决战！平安京适用）",
                     description = "默认关闭，仅旧版组件适用",
                     checked = state.rememberAccount,
                     enabled = compatibilityEnabled,
