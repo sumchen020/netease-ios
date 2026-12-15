@@ -59,7 +59,7 @@
 
 ## 构建与版本
 
-当前源码版本：v1.4.1 切号修复测试候选版（待专项真机验收）；应用包名：`com.snsnsk.neteaseios`。
+当前源码版本：v1.4.1；应用包名：`com.snsnsk.neteaseios`。
 
 ```bash
 ./gradlew assembleDebug
