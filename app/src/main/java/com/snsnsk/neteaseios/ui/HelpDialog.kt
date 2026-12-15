@@ -1,4 +1,4 @@
-package me.naptila.neteaseios.ui
+package com.snsnsk.neteaseios.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -24,7 +24,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import me.naptila.neteaseios.BuildConfig
+import com.snsnsk.neteaseios.BuildConfig
 
 /**
  * Short in-app help. Official game UI and server results remain authoritative.

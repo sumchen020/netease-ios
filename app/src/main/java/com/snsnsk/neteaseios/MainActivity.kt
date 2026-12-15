@@ -1,4 +1,4 @@
-package me.naptila.neteaseios
+package com.snsnsk.neteaseios
 
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -19,21 +19,21 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import me.naptila.neteaseios.bridge.BridgeDiagnosticLog
-import me.naptila.neteaseios.bridge.BridgeLogEvent
-import me.naptila.neteaseios.bridge.BridgeProtocol
-import me.naptila.neteaseios.bridge.DirectoryAccessRequired
-import me.naptila.neteaseios.bridge.GameSpec
-import me.naptila.neteaseios.bridge.GameTarget
-import me.naptila.neteaseios.bridge.InstalledGame
-import me.naptila.neteaseios.bridge.MpayBridgeSession
-import me.naptila.neteaseios.bridge.SeedStorage
-import me.naptila.neteaseios.bridge.SeedStorageException
-import me.naptila.neteaseios.bridge.SeedTransportMode
-import me.naptila.neteaseios.ui.BridgeScreen
-import me.naptila.neteaseios.ui.BridgeUiState
-import me.naptila.neteaseios.ui.StatusTone
-import me.naptila.neteaseios.ui.theme.NeteaseiosTheme
+import com.snsnsk.neteaseios.bridge.BridgeDiagnosticLog
+import com.snsnsk.neteaseios.bridge.BridgeLogEvent
+import com.snsnsk.neteaseios.bridge.BridgeProtocol
+import com.snsnsk.neteaseios.bridge.DirectoryAccessRequired
+import com.snsnsk.neteaseios.bridge.GameSpec
+import com.snsnsk.neteaseios.bridge.GameTarget
+import com.snsnsk.neteaseios.bridge.InstalledGame
+import com.snsnsk.neteaseios.bridge.MpayBridgeSession
+import com.snsnsk.neteaseios.bridge.SeedStorage
+import com.snsnsk.neteaseios.bridge.SeedStorageException
+import com.snsnsk.neteaseios.bridge.SeedTransportMode
+import com.snsnsk.neteaseios.ui.BridgeScreen
+import com.snsnsk.neteaseios.ui.BridgeUiState
+import com.snsnsk.neteaseios.ui.StatusTone
+import com.snsnsk.neteaseios.ui.theme.NeteaseiosTheme
 
 /** Generic NetEase MPay iOS account login helper; uses the target game's own login UI. */
 class MainActivity : ComponentActivity() {

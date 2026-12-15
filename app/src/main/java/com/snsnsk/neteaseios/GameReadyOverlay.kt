@@ -1,4 +1,4 @@
-package me.naptila.neteaseios
+package com.snsnsk.neteaseios
 
 import android.app.Activity
 import android.content.Context

@@ -1,4 +1,4 @@
-package me.naptila.neteaseios.ui
+package com.snsnsk.neteaseios.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -75,23 +75,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import me.naptila.neteaseios.bridge.GameSpec
-import me.naptila.neteaseios.bridge.GameTarget
-import me.naptila.neteaseios.bridge.InstalledGame
-import me.naptila.neteaseios.bridge.SeedTransportMode
-import me.naptila.neteaseios.ui.theme.NeteaseiosTheme
-import me.naptila.neteaseios.ui.theme.StatusErrorContainerDark
-import me.naptila.neteaseios.ui.theme.StatusErrorContainerLight
-import me.naptila.neteaseios.ui.theme.StatusErrorDark
-import me.naptila.neteaseios.ui.theme.StatusErrorLight
-import me.naptila.neteaseios.ui.theme.StatusSuccessContainerDark
-import me.naptila.neteaseios.ui.theme.StatusSuccessContainerLight
-import me.naptila.neteaseios.ui.theme.StatusSuccessDark
-import me.naptila.neteaseios.ui.theme.StatusSuccessLight
-import me.naptila.neteaseios.ui.theme.StatusWarningContainerDark
-import me.naptila.neteaseios.ui.theme.StatusWarningContainerLight
-import me.naptila.neteaseios.ui.theme.StatusWarningDark
-import me.naptila.neteaseios.ui.theme.StatusWarningLight
+import com.snsnsk.neteaseios.bridge.GameSpec
+import com.snsnsk.neteaseios.bridge.GameTarget
+import com.snsnsk.neteaseios.bridge.InstalledGame
+import com.snsnsk.neteaseios.bridge.SeedTransportMode
+import com.snsnsk.neteaseios.ui.theme.NeteaseiosTheme
+import com.snsnsk.neteaseios.ui.theme.StatusErrorContainerDark
+import com.snsnsk.neteaseios.ui.theme.StatusErrorContainerLight
+import com.snsnsk.neteaseios.ui.theme.StatusErrorDark
+import com.snsnsk.neteaseios.ui.theme.StatusErrorLight
+import com.snsnsk.neteaseios.ui.theme.StatusSuccessContainerDark
+import com.snsnsk.neteaseios.ui.theme.StatusSuccessContainerLight
+import com.snsnsk.neteaseios.ui.theme.StatusSuccessDark
+import com.snsnsk.neteaseios.ui.theme.StatusSuccessLight
+import com.snsnsk.neteaseios.ui.theme.StatusWarningContainerDark
+import com.snsnsk.neteaseios.ui.theme.StatusWarningContainerLight
+import com.snsnsk.neteaseios.ui.theme.StatusWarningDark
+import com.snsnsk.neteaseios.ui.theme.StatusWarningLight
 
 enum class StatusTone {
     Neutral,

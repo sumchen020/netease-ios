@@ -1,4 +1,4 @@
-package me.naptila.neteaseios.bridge
+package com.snsnsk.neteaseios.bridge
 
 import android.content.ComponentName
 import android.content.Context
