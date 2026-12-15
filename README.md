@@ -84,6 +84,6 @@ flowchart TD
 
 ## 开源与风险说明
 
-本项目由 **sumchen020** 独立维护，基于 [Naptila/netease-ios](https://github.com/Naptila/netease-ios) 优化，保留原项目版权声明及 [GPL-3.0](LICENSE) 许可证。
+本项目基于 [Naptila/netease-ios](https://github.com/Naptila/netease-ios) 优化，保留原项目版权声明及 [GPL-3.0](LICENSE) 许可证。
 
 本软件为第三方非官方工具，仅供本人合法账号使用及技术交流。使用时请遵守游戏服务协议；存在账号限制或封禁风险，不保证登录结果或账号安全。
