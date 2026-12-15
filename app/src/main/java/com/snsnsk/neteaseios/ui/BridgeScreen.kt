@@ -1055,6 +1055,13 @@ private fun PrepareIosCard(
                     Text(if (showOptions) "收起" else "更改")
                 }
             }
+            if (state.currentGame?.installed == true && state.transportDetection.uniDeepLinkDeclared == true) {
+                Text(
+                    text = "已识别新版 UniDeepLink 组件；当前版本暂不支持新版准备方式。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant
+                )
+            }
             if (showOptions) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     TransportModeOptionItem(
