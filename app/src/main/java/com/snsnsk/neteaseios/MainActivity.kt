@@ -160,7 +160,7 @@ class MainActivity : ComponentActivity() {
                     onSelectInstalledGame = ::selectInstalledGame,
                     onRefreshApps = ::loadInstalledAppsAsync,
                     onSelectTransportMode = ::selectTransportMode,
-                    onApplyNonEmptyToken = ::applyNonEmptyTokenAndPrepare,
+                    onSaveCompatibility = ::saveCompatibility,
                     onAuthorizeSafDirectory = ::authorizeCurrentGameDirectory,
                     onRevokeSafDirectory = ::revokeCurrentGameDirectory,
                     onPrepareIosLogin = ::requestPrepareIosLogin,
@@ -294,12 +294,11 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * The compatibility preference is committed only on explicit confirmation.
-     * Re-run the bridge after saving: prior game login sessions cannot be retroactively changed.
-     * SAF grants are still checked by the existing beginPrepare flow.
+     * Save only the changed preference; an explicit preparation action is still required.
+     * Never mutate or delete existing game account records.
      */
-    private fun applyNonEmptyTokenAndPrepare(enabled: Boolean) {
-        if (uiState.busy) return
+    private fun saveCompatibility(nonEmptyToken: Boolean?, rememberAccount: Boolean?) {
+        if (uiState.busy || uiState.gameReadyConfirmation) return
         val game = uiState.currentGame ?: run {
             showMessage("请先选择目标网易游戏。", StatusTone.Warning)
             return
@@ -308,11 +307,18 @@ class MainActivity : ComponentActivity() {
             showMessage("目标游戏未安装，无法应用兼容性设置。", StatusTone.Warning)
             return
         }
-        // Avoid opening the game or rewriting a preference when nothing changed.
-        if (uiState.nonEmptyToken == enabled) return
-        SeedStorage.setNonEmptyTokenEnabled(this, game.spec.packageName, enabled)
-        uiState = uiState.copy(nonEmptyToken = enabled)
-        requestPrepareIosLogin()
+        val pkg = game.spec.packageName
+        val nextNonEmptyToken = nonEmptyToken ?: uiState.nonEmptyToken
+        val nextRememberAccount = rememberAccount ?: uiState.rememberAccount
+        if (nextNonEmptyToken == uiState.nonEmptyToken &&
+            nextRememberAccount == uiState.rememberAccount) return
+
+        if (nonEmptyToken != null) SeedStorage.setNonEmptyTokenEnabled(this, pkg, nextNonEmptyToken)
+        if (rememberAccount != null) SeedStorage.setRememberAccountEnabled(this, pkg, nextRememberAccount)
+        uiState = uiState.copy(
+            nonEmptyToken = nextNonEmptyToken,
+            rememberAccount = nextRememberAccount
+        )
     }
 
     private fun authorizeCurrentGameDirectory() {
@@ -571,11 +577,17 @@ class MainActivity : ComponentActivity() {
             this, spec.packageName,
             if (uiState.nonEmptyToken) BridgeLogEvent.PLACEHOLDER_ON else BridgeLogEvent.PLACEHOLDER_OFF
         )
+        BridgeDiagnosticLog.record(
+            this, spec.packageName,
+            if (uiState.rememberAccount) BridgeLogEvent.LEGACY_REMEMBER_ON
+            else BridgeLogEvent.LEGACY_REMEMBER_OFF
+        )
         val attempt = UUID.randomUUID().toString()
         activeAttempt = attempt
         history.begin(game, attempt)
         val selectedMode = uiState.transportMode
         val useNonEmptyToken = uiState.nonEmptyToken
+        val useRememberAccount = uiState.rememberAccount
         uiState = uiState.copy(
             busy = true,
             submittedCurrent = false,
@@ -596,6 +608,7 @@ class MainActivity : ComponentActivity() {
                     target = target,
                     transportMode = selectedMode,
                     nonEmptyToken = useNonEmptyToken,
+                    rememberAccount = useRememberAccount,
                     listener = object : MpayBridgeSession.Listener {
                         override fun onSubmitted(gameId: String, confirmed: Boolean, usedSaf: Boolean, callbackReason: String) {
                             if (!ownsAttempt(attempt)) return
@@ -740,6 +753,8 @@ class MainActivity : ComponentActivity() {
                 automaticTransport = true,
                 transportDetection = GameTransportDetection(),
                 transportMode = SeedTransportMode.STANDARD,
+                nonEmptyToken = false,
+                rememberAccount = false,
                 safAuthorized = false,
                 diagnosticEvents = emptyList(),
                 statusMessage = if (updateStatusMessage && !uiState.busy) "请先选择目标网易游戏。" else uiState.statusMessage,
@@ -761,6 +776,7 @@ class MainActivity : ComponentActivity() {
             else GameTransportDetection()
         val mode = overrideMode ?: detection.recommendedMode ?: SeedTransportMode.STANDARD
         val nonEmptyToken = SeedStorage.isNonEmptyTokenEnabled(this, pkg)
+        val rememberAccount = SeedStorage.isRememberAccountEnabled(this, pkg)
         val safAuthorized = SeedStorage.hasValidDirectoryGrant(this, pkg)
 
         var message = uiState.statusMessage
@@ -843,6 +859,7 @@ class MainActivity : ComponentActivity() {
             automaticTransport = overrideMode == null,
             transportDetection = detection,
             nonEmptyToken = nonEmptyToken,
+            rememberAccount = rememberAccount,
             safAuthorized = safAuthorized,
             diagnosticEvents = BridgeDiagnosticLog.entries(this, pkg),
             statusMessage = message,

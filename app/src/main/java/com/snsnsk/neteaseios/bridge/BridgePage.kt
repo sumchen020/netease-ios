@@ -35,7 +35,7 @@ internal object BridgePage {
             append("<h2>准备 iOS 登录</h2>")
             append("<p id=\"status\">正在检测游戏登录状态…</p>")
             append("<div id=\"warn\" class=\"warn\">回游戏后请切换账号重登；若账号弹窗已打开，请先关闭再重开，勿点旧列表。</div>")
-            append("<button id=\"returnGame\" onclick=\"window.ntesBridgeClose()\">返回游戏</button>")
+            append("<button id=\"returnGame\" disabled onclick=\"window.ntesBridgeClose()\">处理中…</button>")
             append("</div>")
             append("<script>(function(){console.log=function(){};window.ntesBridgeClose=userClose;")
             append("var complete=false,sending=false,tries=0,importing=false,callbackSeen=false,requestPhase='check',returnPending=false,closing=false;")
@@ -43,15 +43,15 @@ internal object BridgePage {
             append("function show(s){document.getElementById('status').textContent=s;}")
             // One close request at a time; a still-visible page can retry a native close.
             append("function lockReturn(){var b=document.getElementById('returnGame');b.disabled=true;b.textContent='正在返回游戏…';}")
-            append("function resetReturn(){closing=false;var b=document.getElementById('returnGame');b.disabled=false;b.textContent='返回游戏';}")
+            append("function resetReturn(){closing=false;var b=document.getElementById('returnGame');b.disabled=!complete||returnPending;b.textContent=b.disabled?'处理中…':'返回游戏';}")
             append("function closePage(){if(closing)return;closing=true;lockReturn();try{AndroidJSBridge.postMsgToNative(JSON.stringify({methodId:'navigation_bar_func',reqData:{methodId:'close',action:'close'}}));}catch(e){resetReturn();return;}setTimeout(resetReturn,1500);}")
-            append("function userClose(){if(returnPending||closing)return;if(importing&&!complete){finishImport(false,'manual_return');return;}closePage();}")
+            append("function userClose(){if(!complete||returnPending||closing)return;closePage();}")
 
             // Based on upstream v1.3.2; keep a timeout even if the game WebView
             // lacks AbortController. Only account/preparation calls get a bounded
             // timeout; waiting for a real MPay SDK callback is handled separately.
             append("function post(route,j,ms){return new Promise(function(resolve,reject){var done=false,ctrl=typeof AbortController==='function'?new AbortController():null;var timer=ms?setTimeout(function(){if(done)return;done=true;if(ctrl)try{ctrl.abort();}catch(e){}reject(Error('timeout'));},ms):0;var opts={method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(j)};if(ctrl)opts.signal=ctrl.signal;fetch(base+route,opts).then(function(r){if(!r.ok)throw Error('http');return r.json();}).then(function(v){if(done)return;done=true;if(timer)clearTimeout(timer);resolve(v);},function(err){if(done)return;done=true;if(timer)clearTimeout(timer);reject(err);});});}")
-            append("function fail(reason,text){if(complete)return;complete=true;show(text+' 可通过最近任务打开助手查看详情。');document.getElementById('warn').style.display='none';post('/failed',{reason:reason}).catch(function(){});}")
+            append("function fail(reason,text){if(complete)return;complete=true;show(text+' 可通过最近任务打开助手查看详情。');document.getElementById('warn').style.display='none';resetReturn();post('/failed',{reason:reason}).catch(function(){});}")
             // Bound the result report as upstream does; never require a second tap
             // just because the background helper cannot acknowledge the report.
             append("function finishImport(confirmed,reason){if(complete)return;complete=true;returnPending=true;lockReturn();show(confirmed?'准备已确认，请回游戏核对角色。':").append(quote(guidance)).append(");post('/submitted',{confirmed:confirmed,reason:String(reason||'unknown')},1500).then(function(){returnAfterReport();},function(){show('结果未回传助手，请在游戏内核对角色。');returnAfterReport();});function returnAfterReport(){setTimeout(function(){returnPending=false;closePage();},reason==='manual_return'?0:250);}}")
@@ -59,7 +59,7 @@ internal object BridgePage {
             append("function receive(raw){if(complete||sending||importing)return;try{var j=typeof raw==='string'?JSON.parse(raw):raw;if(!j||j.executed_methodId!=='gameContextInfo')return;")
             append("sending=true;requestPhase='check';show('正在检查账号…');var context={full:String(j.user_name||''),game:String(j.game_id||''),channel:String(j.app_channel||'')};post('/check',context,8000).then(function(check){if(complete||!check)return null;if(!check.ok){var r=String(check.reason||'check_failed');fail(r,r==='not_logged_in'?'请先在游戏内登录账号。':'游戏账号检查失败，请重新登录后重试。');return null;}requestPhase='prepare';show('正在准备登录…');return post('/prepare',context,12000);}).then(function(v){")
             append("if(complete||!v)return;if(!v.ok||!v.command){var r=String(v.reason||'prepare_failed');fail(r,r==='context_changed'?'游戏账号状态已变化，请重新检测。':'准备未完成。');return;}")
-            append("importing=true;var cmd=v.command;cmd.callback={nativeCallback:receiveImport};try{window.postMsgToNative(cmd);post('/stage',{event:'load_dispatched'}).catch(function(){});}catch(e){importing=false;fail('load_not_dispatched','准备未完成，游戏未收到请求。');return;}show('正在等待游戏确认…');setTimeout(function(){if(!complete&&importing)show('尚未确认，可返回游戏核对角色。');},12000);setTimeout(function(){if(!complete&&importing)finishImport(false,callbackSeen?'unrecognized_callback':'callback_timeout');},30000);")
+            append("importing=true;var cmd=v.command;cmd.callback={nativeCallback:receiveImport};try{window.postMsgToNative(cmd);post('/stage',{event:'load_dispatched'}).catch(function(){});}catch(e){importing=false;fail('load_not_dispatched','准备未完成，游戏未收到请求。');return;}show('正在等待游戏确认…');setTimeout(function(){if(!complete&&importing)show('仍在等待游戏确认，请勿提前关闭。');},12000);setTimeout(function(){if(!complete&&importing)finishImport(false,callbackSeen?'unrecognized_callback':'callback_timeout');},30000);")
             append("}).catch(function(e){if(complete)return;var timedOut=e&&e.message==='timeout';var reason=timedOut?(requestPhase==='check'?'helper_check_timeout':'helper_prepare_timeout'):'request_failed';fail(reason,timedOut?'通信超时，请检查省电模式或后台限制。':'操作未完成，请重试。');}).finally(function(){sending=false;});")
             append("raw=null;j=null;}catch(e){fail('invalid_response','游戏响应不兼容。');}}")
             append("function start(){if(complete||importing)return;if(typeof window.postMsgToNative!=='function'||!window.NTCallBackList){if(++tries<30)setTimeout(start,250);else fail('bridge_missing','连接未就绪，请先打开游戏登录一次。');return;}")

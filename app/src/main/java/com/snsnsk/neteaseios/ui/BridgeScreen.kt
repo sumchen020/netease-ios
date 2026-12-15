@@ -118,6 +118,7 @@ data class BridgeUiState(
     val automaticTransport: Boolean = true,
     val transportDetection: GameTransportDetection = GameTransportDetection(),
     val nonEmptyToken: Boolean = false,
+    val rememberAccount: Boolean = false,
     val safAuthorized: Boolean = false,
     val gameReadyConfirmation: Boolean = false,
     val overlayPermissionExplanation: Boolean = false,
@@ -134,7 +135,7 @@ fun BridgeScreen(
     onSelectInstalledGame: (InstalledGame) -> Unit,
     onRefreshApps: () -> Unit,
     onSelectTransportMode: (SeedTransportMode?) -> Unit,
-    onApplyNonEmptyToken: (Boolean) -> Unit,
+    onSaveCompatibility: (Boolean?, Boolean?) -> Unit,
     onAuthorizeSafDirectory: () -> Unit,
     onRevokeSafDirectory: () -> Unit,
     onPrepareIosLogin: () -> Unit,
@@ -253,12 +254,9 @@ fun BridgeScreen(
                     state = state,
                     dark = dark,
                     onSelectTransportMode = onSelectTransportMode,
+                    onSaveCompatibility = onSaveCompatibility,
                     onAuthorizeSafDirectory = onAuthorizeSafDirectory,
                     onPrepareIosLogin = onPrepareIosLogin
-                )
-                LoginCompatibilityCard(
-                    state = state,
-                    onApplyNonEmptyToken = onApplyNonEmptyToken
                 )
                 if (showDiagnostics) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -625,16 +623,15 @@ private fun InstalledAppPickerDialog(
 ) {
     val scheme = MaterialTheme.colorScheme
     var query by remember { mutableStateOf("") }
+    var onlyNetease by remember { mutableStateOf(false) }
 
-    val filteredApps = remember(installedApps, query) {
+    val filteredApps = remember(installedApps, query, onlyNetease) {
         val trimmed = query.trim()
-        if (trimmed.isEmpty()) {
-            installedApps
-        } else {
-            installedApps.filter {
-                it.spec.displayName.contains(trimmed, ignoreCase = true) ||
-                    it.spec.packageName.contains(trimmed, ignoreCase = true)
-            }
+        installedApps.filter { app ->
+            (!onlyNetease || app.spec.packageName.startsWith("com.netease.")) &&
+                (trimmed.isEmpty() ||
+                    app.spec.displayName.contains(trimmed, ignoreCase = true) ||
+                    app.spec.packageName.contains(trimmed, ignoreCase = true))
         }
     }
 
@@ -666,12 +663,12 @@ private fun InstalledAppPickerDialog(
                 ) {
                     Column {
                         Text(
-                            text = "选择网易游戏",
+                            text = "选择应用",
                             style = MaterialTheme.typography.titleMedium,
                             color = scheme.onSurface
                         )
                         Text(
-                            text = "仅显示本机已安装的 com.netease.* 应用",
+                            text = "仅支持兼容的游戏客户端",
                             style = MaterialTheme.typography.bodySmall,
                             color = scheme.onSurfaceVariant
                         )
@@ -709,6 +706,22 @@ private fun InstalledAppPickerDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        "仅显示网易应用",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(
+                        checked = onlyNetease,
+                        onCheckedChange = { onlyNetease = it }
+                    )
+                }
+
                 if (filteredApps.isEmpty()) {
                     Surface(
                         shape = RoundedCornerShape(14.dp),
@@ -716,7 +729,11 @@ private fun InstalledAppPickerDialog(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = if (loading) "正在读取网易游戏…" else "没有找到匹配的网易游戏。",
+                            text = when {
+                                loading -> "正在读取已安装应用…"
+                                onlyNetease -> "没有找到匹配的网易应用。"
+                                else -> "没有找到匹配的应用。"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = scheme.onSurfaceVariant,
                             modifier = Modifier.padding(16.dp)
@@ -988,6 +1005,7 @@ private fun PrepareIosCard(
     state: BridgeUiState,
     dark: Boolean,
     onSelectTransportMode: (SeedTransportMode?) -> Unit,
+    onSaveCompatibility: (Boolean?, Boolean?) -> Unit,
     onAuthorizeSafDirectory: () -> Unit,
     onPrepareIosLogin: () -> Unit
 ) {
@@ -1102,6 +1120,25 @@ private fun PrepareIosCard(
                 }
             }
 
+            val compatibilityEnabled = state.currentGame?.installed == true &&
+                !state.busy && !state.gameReadyConfirmation
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                CompatibilitySwitchRow(
+                    title = "非空占位凭证",
+                    description = "默认关闭，按需使用",
+                    checked = state.nonEmptyToken,
+                    enabled = compatibilityEnabled,
+                    onCheckedChange = { onSaveCompatibility(it, null) }
+                )
+                CompatibilitySwitchRow(
+                    title = "旧版组件兼容",
+                    description = "默认关闭，仅旧版组件适用",
+                    checked = state.rememberAccount,
+                    enabled = compatibilityEnabled,
+                    onCheckedChange = { onSaveCompatibility(null, it) }
+                )
+            }
+
             Button(
                 onClick = onPrepareIosLogin,
                 enabled = !state.busy && state.currentGame?.installed == true &&
@@ -1138,105 +1175,43 @@ private fun PrepareIosCard(
     }
 }
 
-/**
- * Non-empty placeholder tokens are opt-in and have no effect on previously imported sessions.
- * Keep the switch local to this dialog until the user explicitly confirms re-preparation.
- */
+/** Compact inline preference; changing it does not start any game operation. */
 @Composable
-private fun LoginCompatibilityCard(
-    state: BridgeUiState,
-    onApplyNonEmptyToken: (Boolean) -> Unit
+private fun CompatibilitySwitchRow(
+    title: String,
+    description: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
-    val target = state.currentGame
-    val enabled = target?.installed == true && !state.busy
-    var showSettings by remember { mutableStateOf(false) }
-    var pendingNonEmptyToken by remember(target?.spec?.packageName, showSettings) {
-        mutableStateOf(state.nonEmptyToken)
-    }
-    val hasPendingChange = pendingNonEmptyToken != state.nonEmptyToken
-
-    Card(
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = scheme.surface),
-        border = BorderStroke(1.dp, scheme.outlineVariant),
+    Surface(
+        shape = RoundedCornerShape(13.dp),
+        color = scheme.surfaceVariant.copy(alpha = 0.45f),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Icon(
-                imageVector = AppIcons.SwitchAccount,
-                contentDescription = null,
-                tint = scheme.primary,
-                modifier = Modifier.size(24.dp)
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text("登录兼容性设置", style = MaterialTheme.typography.titleSmall)
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(title, style = MaterialTheme.typography.titleSmall, color = scheme.onSurface)
                 Text(
-                    if (state.nonEmptyToken) "非空占位：开" else "非空占位：关",
+                    description,
                     style = MaterialTheme.typography.bodySmall,
                     color = scheme.onSurfaceVariant
                 )
             }
-            FilledTonalButton(
-                onClick = { showSettings = true },
+            Switch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
                 enabled = enabled
-            ) {
-                Text("设置")
-            }
+            )
         }
-    }
-
-    if (showSettings) {
-        AlertDialog(
-            onDismissRequest = { showSettings = false },
-            title = { Text("登录兼容性设置") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text(
-                        "默认准备后仍进入安卓角色，可尝试开启兼容重试。",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = scheme.onSurfaceVariant
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text(
-                            "非空占位凭证",
-                            style = MaterialTheme.typography.titleSmall,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Switch(
-                            checked = pendingNonEmptyToken,
-                            onCheckedChange = { pendingNonEmptyToken = it },
-                            enabled = enabled
-                        )
-                    }
-                    Text(
-                        "确认更改后重新执行 iOS 准备；不保证游戏接受。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showSettings = false
-                        if (hasPendingChange) onApplyNonEmptyToken(pendingNonEmptyToken)
-                    },
-                    enabled = enabled
-                ) { Text("确定") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showSettings = false }) { Text("取消") }
-            }
-        )
     }
 }
 
@@ -1505,7 +1480,7 @@ private fun BridgeScreenPreview() {
             onSelectInstalledGame = {},
             onRefreshApps = {},
             onSelectTransportMode = {},
-            onApplyNonEmptyToken = {},
+            onSaveCompatibility = { _, _ -> },
             onAuthorizeSafDirectory = {},
             onRevokeSafDirectory = {},
             onPrepareIosLogin = {},
