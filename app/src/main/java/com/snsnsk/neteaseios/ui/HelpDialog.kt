@@ -75,7 +75,7 @@ internal fun HelpDialog(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        "选择游戏 → 开始准备 → 如提示需要登录，在游戏内正常登录后返回助手自动继续 → 回游戏重新登录并核对角色。",
+                        "选择游戏 → 开始准备（如需目录授权，授权后自动继续） → 如需登录，在游戏内正常登录后返回助手 → 回游戏重新登录并核对角色。",
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Text(
@@ -92,7 +92,7 @@ internal fun HelpDialog(
                     )
                     HelpFaq(
                         title = "需要更换目录？",
-                        answer = "点击首页「目录已授权」取消授权，再重新选择目录。"
+                        answer = "点击首页「目录已授权」取消授权，再点击「授权并开始准备」；授权后自动继续。"
                     )
                     HelpFaq(
                         title = "通信超时？",

@@ -137,7 +137,6 @@ fun BridgeScreen(
     onRefreshApps: () -> Unit,
     onSelectTransportMode: (SeedTransportMode?) -> Unit,
     onSaveCompatibility: (Boolean?, Boolean?) -> Unit,
-    onAuthorizeSafDirectory: () -> Unit,
     onRevokeSafDirectory: () -> Unit,
     onPrepareIosLogin: () -> Unit,
     onPrepareWithConfirmation: () -> Unit,
@@ -266,7 +265,6 @@ fun BridgeScreen(
                     dark = dark,
                     onSelectTransportMode = onSelectTransportMode,
                     onSaveCompatibility = onSaveCompatibility,
-                    onAuthorizeSafDirectory = onAuthorizeSafDirectory,
                     onPrepareIosLogin = onPrepareIosLogin
                 )
                 if (showDiagnostics) {
@@ -1018,7 +1016,6 @@ private fun PrepareIosCard(
     dark: Boolean,
     onSelectTransportMode: (SeedTransportMode?) -> Unit,
     onSaveCompatibility: (Boolean?, Boolean?) -> Unit,
-    onAuthorizeSafDirectory: () -> Unit,
     onPrepareIosLogin: () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -1116,18 +1113,11 @@ private fun PrepareIosCard(
                             modifier = Modifier.size(17.dp)
                         )
                         Text(
-                            text = "待授权 Android/media",
+                            text = "首次需要授权 Android/media，授权后自动继续。",
                             style = MaterialTheme.typography.bodySmall,
                             color = scheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f)
                         )
-                        TextButton(
-                            onClick = onAuthorizeSafDirectory,
-                            enabled = !state.busy,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
-                        ) {
-                            Text("授权", style = MaterialTheme.typography.labelMedium)
-                        }
                     }
                 }
             }
@@ -1162,8 +1152,7 @@ private fun PrepareIosCard(
                 onClick = onPrepareIosLogin,
                 enabled = !state.busy && (state.waitingForLogin ||
                     (state.currentGame?.installed == true &&
-                        !state.transportDetection.bridgeBlocked && resolvedMode != null &&
-                        (resolvedMode != SeedTransportMode.SAF_MEDIA || state.safAuthorized))),
+                        !state.transportDetection.bridgeBlocked && resolvedMode != null)),
                 shape = RoundedCornerShape(15.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = scheme.primary),
                 contentPadding = PaddingValues(vertical = 15.dp, horizontal = 20.dp),
@@ -1183,7 +1172,7 @@ private fun PrepareIosCard(
                         state.currentGame?.installed != true -> "游戏未安装"
                         state.transportDetection.bridgeBlocked -> "游戏网页桥不可用"
                         resolvedMode == null -> "请确认准备方式"
-                        resolvedMode == SeedTransportMode.SAF_MEDIA && !state.safAuthorized -> "请先授权目录"
+                        resolvedMode == SeedTransportMode.SAF_MEDIA && !state.safAuthorized -> "授权并开始准备"
                         else -> "开始准备 iOS 登录"
                     },
                     style = MaterialTheme.typography.labelLarge
@@ -1502,7 +1491,6 @@ private fun BridgeScreenPreview() {
             onRefreshApps = {},
             onSelectTransportMode = {},
             onSaveCompatibility = { _, _ -> },
-            onAuthorizeSafDirectory = {},
             onRevokeSafDirectory = {},
             onPrepareIosLogin = {},
             onPrepareWithConfirmation = {},
