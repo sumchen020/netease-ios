@@ -163,7 +163,8 @@ class MainActivity : ComponentActivity() {
                     onSaveCompatibility = ::saveCompatibility,
                     onAuthorizeSafDirectory = ::authorizeCurrentGameDirectory,
                     onRevokeSafDirectory = ::revokeCurrentGameDirectory,
-                    onPrepareIosLogin = ::requestPrepareIosLogin,
+                    onPrepareIosLogin = { requestPrepareIosLogin() },
+                    onPrepareWithConfirmation = { requestPrepareIosLogin(withGameConfirmation = true) },
                     onGameReadyContinue = ::confirmGameReadyAndPrepare,
                     onGameReadyCancel = ::cancelGameReadyPrompt,
                     onOverlayPermissionRequest = ::requestOverlayPermission,
@@ -388,12 +389,11 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * Normal apps cannot determine whether a different game is still running
-     * or directly observe its "欢迎进入游戏" banner. We reuse a recent, witnessed
-     * return from a game opened by this helper; otherwise open it and let the
-     * user confirm the welcome/home screen on return.
+     * Default: begin preparation from the foreground helper after the user's
+     * explicit tap. The existing native account preflight remains mandatory.
+     * The legacy launch-and-confirm path is available only as an opt-in fallback.
      */
-    private fun requestPrepareIosLogin() {
+    private fun requestPrepareIosLogin(withGameConfirmation: Boolean = false) {
         if (uiState.busy || uiState.gameReadyConfirmation) return
         val game = uiState.currentGame ?: run {
             showMessage("请先选择目标游戏。", StatusTone.Warning)
@@ -410,10 +410,16 @@ class MainActivity : ComponentActivity() {
             showMessage("游戏接口状态已变化，请确认新的准备方式后重试。", StatusTone.Warning)
             return
         }
-        // Always bring the selected game to the foreground for user confirmation.
-        // Launcher intent may resume an existing game; it is not a process-status API.
-        if (!Settings.canDrawOverlays(this) &&
-            !MpayBridgeSession.prefs(this).getBoolean("game_overlay_prompted", false)) {
+        if (!withGameConfirmation) {
+            // Start from the foreground; do not force a separate game visit.
+            // Returning from a game is not proof of account readiness.
+            pendingPrepareMode = null
+            beginPrepare()
+            return
+        }
+
+        // Explicit compatibility retry only; no automatic retry or permission request.
+        if (!Settings.canDrawOverlays(this)) {
             uiState = uiState.copy(overlayPermissionExplanation = true)
         } else {
             launchGameForVisit(game.spec, forPrepare = true)
@@ -544,7 +550,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun cancelGameReadyPrompt() {
-        uiState = uiState.copy(gameReadyConfirmation = false)
+        pendingPrepareMode = null
+        uiState = uiState.copy(gameReadyConfirmation = false, overlayPermissionExplanation = false)
         lastReturnedGamePackage = null
         lastReturnedGameTimeMs = 0L
         showMessage("已取消准备，可重新开始。", StatusTone.Neutral)

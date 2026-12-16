@@ -32,7 +32,9 @@ import com.snsnsk.neteaseios.BuildConfig
 internal fun HelpDialog(
     onDismiss: () -> Unit,
     onOpenDiagnostics: () -> Unit,
-    diagnosticsAvailable: Boolean
+    diagnosticsAvailable: Boolean,
+    compatibilityPrepareAvailable: Boolean,
+    onPrepareWithConfirmation: () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
     val uriHandler = LocalUriHandler.current
@@ -73,7 +75,7 @@ internal fun HelpDialog(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        "选择游戏 → 确认准备方式 → 开始准备 → 按提示确认 → 回游戏重新登录并核对角色。",
+                        "先在游戏内登录 → 选择游戏并确认准备方式 → 开始准备 → 回游戏重新登录并核对角色。",
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Text(
@@ -96,6 +98,13 @@ internal fun HelpDialog(
                         title = "通信超时？",
                         answer = "检查省电模式与助手后台运行限制，按系统提示处理后重试。"
                     )
+                    HelpFaq(
+                        title = "一键准备无法正常完成？",
+                        answer = "先确认游戏已正常登录，检查诊断日志及后台运行限制。仅在确有兼容需要时，手动尝试确认流程。"
+                    )
+                    if (compatibilityPrepareAvailable) {
+                        TextButton(onClick = onPrepareWithConfirmation) { Text("使用确认式准备（兼容）") }
+                    }
                     if (diagnosticsAvailable) {
                         TextButton(onClick = onOpenDiagnostics) { Text("查看诊断日志") }
                     }

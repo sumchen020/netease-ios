@@ -139,6 +139,7 @@ fun BridgeScreen(
     onAuthorizeSafDirectory: () -> Unit,
     onRevokeSafDirectory: () -> Unit,
     onPrepareIosLogin: () -> Unit,
+    onPrepareWithConfirmation: () -> Unit,
     onGameReadyContinue: () -> Unit,
     onGameReadyCancel: () -> Unit,
     onOverlayPermissionRequest: () -> Unit,
@@ -160,7 +161,16 @@ fun BridgeScreen(
                 showDiagnostics = true
                 onRefreshDiagnosticLog()
             },
-            diagnosticsAvailable = state.currentGame != null
+            diagnosticsAvailable = state.currentGame != null,
+            compatibilityPrepareAvailable = !state.busy && !state.gameReadyConfirmation &&
+                state.currentGame?.installed == true &&
+                !state.transportDetection.bridgeBlocked &&
+                (!state.automaticTransport || state.transportDetection.recommendedMode != null) &&
+                (state.transportMode != SeedTransportMode.SAF_MEDIA || state.safAuthorized),
+            onPrepareWithConfirmation = {
+                showHelp = false
+                onPrepareWithConfirmation()
+            }
         )
     }
 
@@ -183,10 +193,10 @@ fun BridgeScreen(
 
     if (state.overlayPermissionExplanation) {
         AlertDialog(
-            onDismissRequest = onOverlayPermissionSkip,
+            onDismissRequest = onGameReadyCancel,
             title = { Text("游戏内确认浮窗") },
             text = {
-                Text("首次使用需授权「显示在其他应用上层」，才能在游戏界面显示小窗口。也可跳过，返回助手确认。")
+                Text("仅兼容流程需要此选择。授权「显示在其他应用上层」可在游戏内确认；也可不授权，返回助手确认。")
             },
             confirmButton = {
                 Button(onClick = onOverlayPermissionRequest) { Text("前往授权") }
@@ -1139,6 +1149,12 @@ private fun PrepareIosCard(
                 )
             }
 
+            Text(
+                text = "请先在游戏内完成账号登录，再开始准备 iOS 登录。",
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant
+            )
+
             Button(
                 onClick = onPrepareIosLogin,
                 enabled = !state.busy && state.currentGame?.installed == true &&
@@ -1484,6 +1500,7 @@ private fun BridgeScreenPreview() {
             onAuthorizeSafDirectory = {},
             onRevokeSafDirectory = {},
             onPrepareIosLogin = {},
+            onPrepareWithConfirmation = {},
             onGameReadyContinue = {},
             onGameReadyCancel = {},
             onOverlayPermissionRequest = {},
