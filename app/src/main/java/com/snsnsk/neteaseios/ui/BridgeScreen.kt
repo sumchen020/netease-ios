@@ -110,6 +110,7 @@ data class BridgeUiState(
     val confirmedPackages: Set<String> = emptySet(),
     val detectedGameId: String? = null,
     val busy: Boolean = false,
+    val waitingForLogin: Boolean = false,
     val statusMessage: String = "请先选择目标网易游戏。",
     val statusTone: StatusTone = StatusTone.Neutral,
     val submittedCurrent: Boolean = false,
@@ -162,7 +163,7 @@ fun BridgeScreen(
                 onRefreshDiagnosticLog()
             },
             diagnosticsAvailable = state.currentGame != null,
-            compatibilityPrepareAvailable = !state.busy && !state.gameReadyConfirmation &&
+            compatibilityPrepareAvailable = !state.busy && !state.waitingForLogin && !state.gameReadyConfirmation &&
                 state.currentGame?.installed == true &&
                 !state.transportDetection.bridgeBlocked &&
                 (!state.automaticTransport || state.transportDetection.recommendedMode != null) &&
@@ -916,6 +917,7 @@ private fun StatusFeedbackBanner(
 
     // Keep the home banner brief. Full failure details remain available on demand.
     val summary = when {
+        state.waitingForLogin -> message
         busy -> "正在检测游戏账号并准备…"
         tone == StatusTone.Error -> when {
             message.contains("通信超时") -> "助手通信超时，请查看详情"
@@ -1150,16 +1152,18 @@ private fun PrepareIosCard(
             }
 
             Text(
-                text = "请先在游戏内完成账号登录，再开始准备 iOS 登录。",
+                text = if (state.waitingForLogin) "登录后返回助手，无需再次点击开始。"
+                    else "已登录可直接准备；需要登录时按提示返回游戏。",
                 style = MaterialTheme.typography.bodySmall,
                 color = scheme.onSurfaceVariant
             )
 
             Button(
                 onClick = onPrepareIosLogin,
-                enabled = !state.busy && state.currentGame?.installed == true &&
-                    !state.transportDetection.bridgeBlocked && resolvedMode != null &&
-                    (resolvedMode != SeedTransportMode.SAF_MEDIA || state.safAuthorized),
+                enabled = !state.busy && (state.waitingForLogin ||
+                    (state.currentGame?.installed == true &&
+                        !state.transportDetection.bridgeBlocked && resolvedMode != null &&
+                        (resolvedMode != SeedTransportMode.SAF_MEDIA || state.safAuthorized))),
                 shape = RoundedCornerShape(15.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = scheme.primary),
                 contentPadding = PaddingValues(vertical = 15.dp, horizontal = 20.dp),
@@ -1174,6 +1178,7 @@ private fun PrepareIosCard(
                 Text(
                     text = when {
                         state.busy -> "处理中…"
+                        state.waitingForLogin -> "取消等待"
                         !hasGame -> "请先选择游戏"
                         state.currentGame?.installed != true -> "游戏未安装"
                         state.transportDetection.bridgeBlocked -> "游戏网页桥不可用"

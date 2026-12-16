@@ -37,9 +37,11 @@ class MpayBridgeSession(
     private val listener: Listener
 ) : AutoCloseable {
 
+    enum class FailureReason { OTHER, LOGIN_REQUIRED, GAME_NOT_READY }
+
     interface Listener {
         fun onSubmitted(gameId: String, confirmed: Boolean, usedSaf: Boolean, callbackReason: String)
-        fun onFailed(message: String)
+        fun onFailed(message: String, reason: FailureReason)
     }
 
     private data class ContextIdentity(
@@ -188,7 +190,7 @@ class MpayBridgeSession(
                             }
                             if (identity.uid == null) {
                                 BridgeDiagnosticLog.record(appContext, target.spec.packageName, BridgeLogEvent.ACCOUNT_CHECK_FAILED)
-                                fail("未检测到游戏登录账号，请先在游戏中完成登录。")
+                                fail("未检测到游戏登录账号，请先在游戏中完成登录。", FailureReason.LOGIN_REQUIRED)
                                 reply(socket, 200, "application/json", "{\"ok\":false,\"reason\":\"not_logged_in\"}")
                                 return@use
                             }
@@ -215,7 +217,7 @@ class MpayBridgeSession(
                             verifiedContext = null
                             val uid = parsed.uid
                             if (uid == null) {
-                                fail("未读取到已登录的网易账号，请先在「${target.appLabel}」正常登录该账号后再试。")
+                                fail("未读取到已登录的网易账号，请先在「${target.appLabel}」正常登录该账号后再试。", FailureReason.LOGIN_REQUIRED)
                                 reply(socket, 200, "application/json", "{\"ok\":false,\"reason\":\"not_logged_in\"}")
                                 return@use
                             }
@@ -355,7 +357,11 @@ class MpayBridgeSession(
                                 }
                             )
                             reply(socket, 200, "application/json", "{\"ok\":true}")
-                            fail(message)
+                            fail(message, when (reason) {
+                                "not_logged_in" -> FailureReason.LOGIN_REQUIRED
+                                "bridge_missing" -> FailureReason.GAME_NOT_READY
+                                else -> FailureReason.OTHER
+                            })
                         }
 
                         else -> reply(socket, 404, "text/plain", "Unavailable")
@@ -457,7 +463,7 @@ class MpayBridgeSession(
         return "${state}请关闭省电模式，检查系统设置中的本助手「电池 / 后台运行」权限，必要时改为不限制后重试。"
     }
 
-    private fun fail(message: String) {
+    private fun fail(message: String, reason: FailureReason = FailureReason.OTHER) {
         if (!resultDelivered.compareAndSet(false, true)) return
         BridgeDiagnosticLog.record(appContext, target.spec.packageName, BridgeLogEvent.REQUEST_FAILED)
         prefs(appContext).edit()
@@ -466,7 +472,10 @@ class MpayBridgeSession(
             .putString("last_error", message)
             .remove("completed_operation")
             .apply()
-        main.post { listener.onFailed(message) }
+        // Never retry automatically after a write or load dispatch.
+        val reportedReason = if (preparedSeed == null && !loadDispatched.get()) reason
+            else FailureReason.OTHER
+        main.post { listener.onFailed(message, reportedReason) }
     }
 
     override fun close() {

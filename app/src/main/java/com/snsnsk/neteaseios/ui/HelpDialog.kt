@@ -75,7 +75,7 @@ internal fun HelpDialog(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        "先在游戏内登录 → 选择游戏并确认准备方式 → 开始准备 → 回游戏重新登录并核对角色。",
+                        "选择游戏 → 开始准备 → 如提示需要登录，在游戏内正常登录后返回助手自动继续 → 回游戏重新登录并核对角色。",
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Text(
@@ -100,7 +100,7 @@ internal fun HelpDialog(
                     )
                     HelpFaq(
                         title = "一键准备无法正常完成？",
-                        answer = "先确认游戏已正常登录，检查诊断日志及后台运行限制。仅在确有兼容需要时，手动尝试确认流程。"
+                        answer = "登录后返回助手，最多自动续接一次。仍未完成时查看诊断日志及后台运行限制；必要时手动尝试确认流程。"
                     )
                     if (compatibilityPrepareAvailable) {
                         TextButton(onClick = onPrepareWithConfirmation) { Text("使用确认式准备（兼容）") }

@@ -15,6 +15,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -45,6 +46,21 @@ class MainActivity : ComponentActivity() {
     private var session: MpayBridgeSession? = null
     private var directorySpec: GameSpec? = null
     private var resumePrepareAfterGrant: Boolean = false
+
+    // A bounded continuation of an explicit user request, never a login proof.
+    // Keep only installation/settings metadata, not account data.
+    private data class LoginRecovery(
+        val pkg: String,
+        val build: Long,
+        val mode: SeedTransportMode,
+        val automatic: Boolean,
+        val nonEmpty: Boolean,
+        val remember: Boolean,
+        val startedAt: Long,
+        val paused: Boolean = false
+    )
+
+    private var loginRecovery: LoginRecovery? = null
 
     // Launch-and-return signal, not privileged cross-app process monitoring.
     // Returning from a game is only a hint; the MPay gameContextInfo check
@@ -101,7 +117,7 @@ class MainActivity : ComponentActivity() {
 
                         if (shouldResumePrepare) {
                             if (uiState.currentGame?.spec?.packageName == spec.packageName) {
-                                requestPrepareIosLogin()
+                                requestPrepareIosLogin(allowLoginRecovery = false)
                             } else {
                                 showMessage("已保存目录授权，请重新选择目标游戏。", StatusTone.Warning)
                             }
@@ -150,6 +166,7 @@ class MainActivity : ComponentActivity() {
                     savedInstanceState?.getBoolean("pending_game_visit_paused", false) == true
             }
         refreshFromPrefs(updateStatusMessage = true)
+        restoreLoginRecovery(savedInstanceState?.getBundle("login_recovery"))
         loadInstalledAppsAsync()
 
         setContent {
@@ -177,6 +194,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        loginRecovery = loginRecovery?.copy(paused = true)
         if (pendingGameVisitPackage != null) {
             pendingGameVisitPaused = true
         }
@@ -194,7 +212,7 @@ class MainActivity : ComponentActivity() {
                 currentGame = GameTarget.inspect(this, current.spec, loadIcon = true)
             )
         }
-        refreshFromPrefs(updateStatusMessage = !uiState.busy)
+        refreshFromPrefs(updateStatusMessage = !uiState.busy && !uiState.waitingForLogin)
 
         // If the user switched back to the helper instead of using the game
         // overlay, remove it and fall back to the in-app confirmation dialog.
@@ -218,6 +236,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        resumeLoginRecovery()
         launchGameAfterOverlaySettings?.let { next ->
             launchGameAfterOverlaySettings = null
             window.decorView.post {
@@ -250,6 +269,18 @@ class MainActivity : ComponentActivity() {
             outState.putBoolean("pending_game_visit_for_prepare", pendingGameVisitForPrepare)
             outState.putBoolean("pending_game_visit_paused", pendingGameVisitPaused)
         }
+        loginRecovery?.let { task ->
+            outState.putBundle("login_recovery", Bundle().apply {
+                putString("pkg", task.pkg)
+                putLong("build", task.build)
+                putString("mode", task.mode.prefValue)
+                putBoolean("automatic", task.automatic)
+                putBoolean("non_empty", task.nonEmpty)
+                putBoolean("remember", task.remember)
+                putLong("started_at", task.startedAt)
+                putBoolean("paused", task.paused)
+            })
+        }
         super.onSaveInstanceState(outState)
     }
 
@@ -270,6 +301,7 @@ class MainActivity : ComponentActivity() {
 
     private fun selectInstalledGame(game: InstalledGame) {
         if (uiState.busy) return
+        cancelLoginRecovery()
         pendingGameVisitPackage = null
         pendingGameVisitPaused = false
         pendingGameVisitForPrepare = false
@@ -289,6 +321,7 @@ class MainActivity : ComponentActivity() {
 
     private fun selectTransportMode(mode: SeedTransportMode?) {
         if (uiState.busy || uiState.gameReadyConfirmation) return
+        cancelLoginRecovery()
         val pkg = uiState.currentGame?.spec?.packageName ?: return
         SeedStorage.setTransportMode(this, pkg, mode)
         refreshFromPrefs(updateStatusMessage = true)
@@ -300,6 +333,7 @@ class MainActivity : ComponentActivity() {
      */
     private fun saveCompatibility(nonEmptyToken: Boolean?, rememberAccount: Boolean?) {
         if (uiState.busy || uiState.gameReadyConfirmation) return
+        cancelLoginRecovery()
         val game = uiState.currentGame ?: run {
             showMessage("请先选择目标网易游戏。", StatusTone.Warning)
             return
@@ -324,6 +358,7 @@ class MainActivity : ComponentActivity() {
 
     private fun authorizeCurrentGameDirectory() {
         if (uiState.busy) return
+        cancelLoginRecovery()
         val spec = uiState.currentGame?.spec ?: run {
             showMessage("请先选择目标游戏。", StatusTone.Warning)
             return
@@ -333,6 +368,7 @@ class MainActivity : ComponentActivity() {
 
     private fun revokeCurrentGameDirectory() {
         if (uiState.busy) return
+        cancelLoginRecovery()
         val spec = uiState.currentGame?.spec ?: return
         if (uiState.transportMode != SeedTransportMode.SAF_MEDIA) return
 
@@ -393,8 +429,15 @@ class MainActivity : ComponentActivity() {
      * explicit tap. The existing native account preflight remains mandatory.
      * The legacy launch-and-confirm path is available only as an opt-in fallback.
      */
-    private fun requestPrepareIosLogin(withGameConfirmation: Boolean = false) {
+    private fun requestPrepareIosLogin(
+        withGameConfirmation: Boolean = false,
+        allowLoginRecovery: Boolean = true
+    ) {
         if (uiState.busy || uiState.gameReadyConfirmation) return
+        if (loginRecovery != null) {
+            if (!withGameConfirmation) cancelLoginRecovery()
+            return
+        }
         val game = uiState.currentGame ?: run {
             showMessage("请先选择目标游戏。", StatusTone.Warning)
             return
@@ -414,7 +457,7 @@ class MainActivity : ComponentActivity() {
             // Start from the foreground; do not force a separate game visit.
             // Returning from a game is not proof of account readiness.
             pendingPrepareMode = null
-            beginPrepare()
+            beginPrepare(allowLoginRecovery = allowLoginRecovery)
             return
         }
 
@@ -560,9 +603,80 @@ class MainActivity : ComponentActivity() {
     private companion object {
         // A soft workflow convenience hint, never a proof that a game is running.
         const val RECENT_GAME_RETURN_MS = 3 * 60 * 1000L
+        const val LOGIN_RECOVERY_MS = 10 * 60 * 1000L
     }
 
-    private fun beginPrepare(reopenGameBeforeBridge: Boolean = false) {
+    private fun loginRecoveryMatches(task: LoginRecovery): Boolean {
+        val game = uiState.currentGame ?: return false
+        val age = SystemClock.elapsedRealtime() - task.startedAt
+        return age in 0L..LOGIN_RECOVERY_MS &&
+            game.installed && task.build > 0L &&
+            game.spec.packageName == task.pkg && game.lastUpdateTime == task.build &&
+            uiState.transportMode == task.mode && uiState.automaticTransport == task.automatic &&
+            uiState.nonEmptyToken == task.nonEmpty && uiState.rememberAccount == task.remember &&
+            !uiState.transportDetection.bridgeBlocked &&
+            (!uiState.automaticTransport || uiState.transportDetection.recommendedMode != null) &&
+            (task.mode != SeedTransportMode.SAF_MEDIA || uiState.safAuthorized)
+    }
+
+    private fun showLoginRecovery(task: LoginRecovery) {
+        loginRecovery = task
+        uiState = uiState.copy(waitingForLogin = true, submittedCurrent = false, unconfirmedCurrent = false)
+        showMessage("请在游戏内正常登录，完成后返回助手自动继续。", StatusTone.Warning)
+    }
+
+    private fun restoreLoginRecovery(saved: Bundle?) {
+        if (saved == null || uiState.busy) return
+        val pkg = saved.getString("pkg") ?: return
+        val mode = SeedTransportMode.entries.firstOrNull { it.prefValue == saved.getString("mode") } ?: return
+        val task = LoginRecovery(
+            pkg, saved.getLong("build"), mode, saved.getBoolean("automatic"),
+            saved.getBoolean("non_empty"), saved.getBoolean("remember"),
+            saved.getLong("started_at"), saved.getBoolean("paused")
+        )
+        if (loginRecoveryMatches(task)) showLoginRecovery(task)
+    }
+
+    private fun cancelLoginRecovery() {
+        if (loginRecovery == null) return
+        loginRecovery = null
+        uiState = uiState.copy(waitingForLogin = false)
+        showMessage("已取消等待，可重新开始准备。", StatusTone.Neutral)
+    }
+
+    private fun waitForGameLogin(task: LoginRecovery, spec: GameSpec) {
+        if (!loginRecoveryMatches(task)) return
+        val foreground = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        showLoginRecovery(task.copy(paused = !foreground))
+        // The existing game bridge already offers Return to game. Do not launch
+        // an Activity from the background or assume the user has logged in.
+        if (foreground) {
+            val opened = runCatching { GameTarget.open(this, spec.packageName) }.getOrDefault(false)
+            if (!opened) {
+                showMessage("请手动打开游戏登录，完成后返回助手自动继续。", StatusTone.Warning)
+            }
+        }
+    }
+
+    private fun resumeLoginRecovery() {
+        val task = loginRecovery ?: return
+        if (!loginRecoveryMatches(task)) {
+            cancelLoginRecovery()
+            showMessage("等待已超时或游戏配置已变化，请重新开始准备。", StatusTone.Warning)
+            return
+        }
+        if (!task.paused || uiState.busy) return
+        // Consume before starting. Only one retry is allowed per explicit tap;
+        // a fresh native preflight is still required before any file is written.
+        loginRecovery = null
+        uiState = uiState.copy(waitingForLogin = false)
+        beginPrepare(allowLoginRecovery = false)
+    }
+
+    private fun beginPrepare(
+        reopenGameBeforeBridge: Boolean = false,
+        allowLoginRecovery: Boolean = false
+    ) {
         if (uiState.busy) return
         val game = uiState.currentGame ?: return
         val modeBeforeCheck = pendingPrepareMode ?: uiState.transportMode
@@ -595,6 +709,10 @@ class MainActivity : ComponentActivity() {
         val selectedMode = uiState.transportMode
         val useNonEmptyToken = uiState.nonEmptyToken
         val useRememberAccount = uiState.rememberAccount
+        val recovery = if (allowLoginRecovery) LoginRecovery(
+            spec.packageName, game.lastUpdateTime, selectedMode, uiState.automaticTransport,
+            useNonEmptyToken, useRememberAccount, SystemClock.elapsedRealtime()
+        ) else null
         uiState = uiState.copy(
             busy = true,
             submittedCurrent = false,
@@ -645,8 +763,12 @@ class MainActivity : ComponentActivity() {
                             )
                         }
 
-                        override fun onFailed(message: String) {
-                            if (ownsAttempt(attempt)) complete(text = message, tone = StatusTone.Error)
+                        override fun onFailed(message: String, reason: MpayBridgeSession.FailureReason) {
+                            if (!ownsAttempt(attempt)) return
+                            complete(text = message, tone = StatusTone.Error)
+                            if (recovery != null && reason != MpayBridgeSession.FailureReason.OTHER) {
+                                waitForGameLogin(recovery.copy(startedAt = SystemClock.elapsedRealtime()), spec)
+                            }
                         }
                     }
                 )
