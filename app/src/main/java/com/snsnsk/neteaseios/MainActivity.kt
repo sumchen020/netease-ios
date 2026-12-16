@@ -128,7 +128,7 @@ class MainActivity : ComponentActivity() {
                             refreshFromPrefs(updateStatusMessage = false)
                             if (continuation != null && loginRecoveryMatches(continuation)) {
                                 complete("目录授权已完成，继续准备。", StatusTone.Neutral, result = "cancelled")
-                                requestPrepareIosLogin(allowLoginRecovery = allowLoginRecovery)
+                                requestPrepareIosLogin(allowLoginRecovery = allowLoginRecovery, allowDirectoryRecovery = false)
                             } else if (continuation != null) {
                                 complete("目录已授权，但原任务已超时或配置已变化，请重新开始准备。", StatusTone.Warning, result = "cancelled")
                             } else {
@@ -444,7 +444,8 @@ class MainActivity : ComponentActivity() {
      */
     private fun requestPrepareIosLogin(
         withGameConfirmation: Boolean = false,
-        allowLoginRecovery: Boolean = true
+        allowLoginRecovery: Boolean = true,
+        allowDirectoryRecovery: Boolean = true
     ) {
         if (uiState.busy || uiState.gameReadyConfirmation) return
         if (loginRecovery != null) {
@@ -472,14 +473,15 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (!withGameConfirmation && uiState.transportMode == SeedTransportMode.SAF_MEDIA && !uiState.safAuthorized) {
-            launchDirectoryPicker(game.spec, allowLoginRecovery = allowLoginRecovery)
+            if (allowDirectoryRecovery) launchDirectoryPicker(game.spec, allowLoginRecovery = allowLoginRecovery)
+            else showMessage("目录授权仍不可用，请检查目录后重新开始。", StatusTone.Warning)
             return
         }
         if (!withGameConfirmation) {
             // Start from the foreground; do not force a separate game visit.
             // Returning from a game is not proof of account readiness.
             pendingPrepareMode = null
-            beginPrepare(allowLoginRecovery = allowLoginRecovery)
+            beginPrepare(allowLoginRecovery = allowLoginRecovery, allowDirectoryRecovery = allowDirectoryRecovery)
             return
         }
 
@@ -732,12 +734,13 @@ class MainActivity : ComponentActivity() {
         // Consume before starting. Only one retry is allowed per explicit tap;
         // a fresh native preflight is still required before any file is written.
         clearLoginRecovery()
-        beginPrepare(allowLoginRecovery = false)
+        beginPrepare(allowLoginRecovery = false, allowDirectoryRecovery = false)
     }
 
     private fun beginPrepare(
         reopenGameBeforeBridge: Boolean = false,
-        allowLoginRecovery: Boolean = false
+        allowLoginRecovery: Boolean = false,
+        allowDirectoryRecovery: Boolean = true
     ) {
         if (uiState.busy) return
         val game = uiState.currentGame ?: return
@@ -864,7 +867,12 @@ class MainActivity : ComponentActivity() {
             } catch (_: DirectoryAccessRequired) {
                 BridgeDiagnosticLog.record(this, spec.packageName, BridgeLogEvent.STORAGE_ERROR)
                 runOnUiThread {
-                    if (ownsAttempt(attempt)) launchDirectoryPicker(spec, allowLoginRecovery = false)
+                    if (!ownsAttempt(attempt)) return@runOnUiThread
+                    if (allowDirectoryRecovery) {
+                        launchDirectoryPicker(spec, allowLoginRecovery = allowLoginRecovery)
+                    } else {
+                        complete("目录授权仍不可用，请检查目录后重新开始。", StatusTone.Warning)
+                    }
                 }
             } catch (e: SeedStorageException) {
                 BridgeDiagnosticLog.record(this, spec.packageName, BridgeLogEvent.STORAGE_ERROR)
