@@ -15,8 +15,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.withResumed
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.snsnsk.neteaseios.bridge.BridgeDiagnosticLog
@@ -44,7 +49,25 @@ class MainActivity : ComponentActivity() {
     private var activeAttempt: String? = null
     private var session: MpayBridgeSession? = null
     private var directorySpec: GameSpec? = null
-    private var resumePrepareAfterGrant: Boolean = false
+    private var directoryContinuation: LoginRecovery? = null
+    private var directoryAllowsLoginRecovery = false
+
+    // A bounded continuation of an explicit user request, never a login proof.
+    // Keep only installation/settings metadata, not account data.
+    private data class LoginRecovery(
+        val pkg: String,
+        val build: Long,
+        val mode: SeedTransportMode,
+        val automatic: Boolean,
+        val nonEmpty: Boolean,
+        val remember: Boolean,
+        val startedAt: Long,
+        val paused: Boolean = false,
+        val needsInitialization: Boolean = false
+    )
+
+    private var loginRecovery: LoginRecovery? = null
+    private var loginExpiryJob: Job? = null
 
     // Launch-and-return signal, not privileged cross-app process monitoring.
     // Returning from a game is only a hint; the MPay gameContextInfo check
@@ -74,13 +97,15 @@ class MainActivity : ComponentActivity() {
     private val directoryPicker =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             val spec = directorySpec
-            val shouldResumePrepare = resumePrepareAfterGrant
+            val continuation = directoryContinuation
+            val allowLoginRecovery = directoryAllowsLoginRecovery
             directorySpec = null
-            resumePrepareAfterGrant = false
+            directoryContinuation = null
+            directoryAllowsLoginRecovery = false
 
             val uri = result.data?.data
             if (spec == null || result.resultCode != RESULT_OK || uri == null) {
-                if (shouldResumePrepare) {
+                if (continuation != null) {
                     complete("未授权目录，本次准备已取消。", StatusTone.Warning, result = "cancelled")
                 } else {
                     complete("已取消目录授权。", StatusTone.Neutral)
@@ -96,18 +121,23 @@ class MainActivity : ComponentActivity() {
                                 flags = result.data?.flags ?: 0
                             )
                         }
-                        uiState = uiState.copy(busy = false)
-                        refreshFromPrefs(updateStatusMessage = false)
-
-                        if (shouldResumePrepare) {
-                            if (uiState.currentGame?.spec?.packageName == spec.packageName) {
-                                requestPrepareIosLogin()
-                            } else {
-                                showMessage("已保存目录授权，请重新选择目标游戏。", StatusTone.Warning)
+                        // The picker callback may arrive before the Activity resumes.
+                        lifecycle.withResumed {
+                            uiState.currentGame?.let {
+                                uiState = uiState.copy(currentGame = GameTarget.inspect(this@MainActivity, it.spec, loadIcon = true))
                             }
-                        } else {
-                            showMessage("「${spec.displayName}」目录已授权，可以开始准备。", StatusTone.Neutral)
+                            refreshFromPrefs(updateStatusMessage = false)
+                            if (continuation != null && loginRecoveryMatches(continuation)) {
+                                complete("目录授权已完成，继续准备。", StatusTone.Neutral, result = "cancelled")
+                                requestPrepareIosLogin(allowLoginRecovery = allowLoginRecovery, allowDirectoryRecovery = false)
+                            } else if (continuation != null) {
+                                complete("目录已授权，但原任务已超时或配置已变化，请重新开始准备。", StatusTone.Warning, result = "cancelled")
+                            } else {
+                                complete("「${spec.displayName}」目录已授权，可以开始准备。", StatusTone.Neutral, result = "cancelled")
+                            }
                         }
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         val msg = if (e is SeedStorageException) {
                             e.message.orEmpty().ifBlank { "目录授权失败，请重试。" }
@@ -134,7 +164,9 @@ class MainActivity : ComponentActivity() {
             if (BridgeProtocol.isValidPackageName(pkg)) {
                 activeAttempt = savedInstanceState.getString("directory_attempt")
                 directorySpec = GameSpec(pkg, savedInstanceState.getString("directory_name") ?: pkg)
-                resumePrepareAfterGrant = savedInstanceState.getBoolean("directory_resume_prepare", false)
+                directoryContinuation = readRecovery(savedInstanceState.getBundle("directory_continuation"))
+                    ?.takeIf { it.pkg == pkg }
+                directoryAllowsLoginRecovery = savedInstanceState.getBoolean("directory_allows_login_recovery", false)
                 uiState = uiState.copy(busy = true)
             }
         }
@@ -150,6 +182,7 @@ class MainActivity : ComponentActivity() {
                     savedInstanceState?.getBoolean("pending_game_visit_paused", false) == true
             }
         refreshFromPrefs(updateStatusMessage = true)
+        restoreLoginRecovery(savedInstanceState?.getBundle("login_recovery"))
         loadInstalledAppsAsync()
 
         setContent {
@@ -161,9 +194,9 @@ class MainActivity : ComponentActivity() {
                     onRefreshApps = ::loadInstalledAppsAsync,
                     onSelectTransportMode = ::selectTransportMode,
                     onSaveCompatibility = ::saveCompatibility,
-                    onAuthorizeSafDirectory = ::authorizeCurrentGameDirectory,
                     onRevokeSafDirectory = ::revokeCurrentGameDirectory,
-                    onPrepareIosLogin = ::requestPrepareIosLogin,
+                    onPrepareIosLogin = { requestPrepareIosLogin() },
+                    onPrepareWithConfirmation = { requestPrepareIosLogin(withGameConfirmation = true) },
                     onGameReadyContinue = ::confirmGameReadyAndPrepare,
                     onGameReadyCancel = ::cancelGameReadyPrompt,
                     onOverlayPermissionRequest = ::requestOverlayPermission,
@@ -182,6 +215,12 @@ class MainActivity : ComponentActivity() {
         super.onPause()
     }
 
+    override fun onStop() {
+        // A transient dialog or rotation is not a completed game visit.
+        if (!isChangingConfigurations) loginRecovery = loginRecovery?.copy(paused = true)
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         // Do not purge pending seed files on every return to the assistant.
@@ -193,7 +232,7 @@ class MainActivity : ComponentActivity() {
                 currentGame = GameTarget.inspect(this, current.spec, loadIcon = true)
             )
         }
-        refreshFromPrefs(updateStatusMessage = !uiState.busy)
+        refreshFromPrefs(updateStatusMessage = !uiState.busy && !uiState.waitingForLogin)
 
         // If the user switched back to the helper instead of using the game
         // overlay, remove it and fall back to the in-app confirmation dialog.
@@ -216,6 +255,9 @@ class MainActivity : ComponentActivity() {
                     showMessage("请确认已进入游戏，再继续检测账号。", StatusTone.Neutral)
                 }
             }
+        }
+        lifecycleScope.launch {
+            lifecycle.withResumed { resumeLoginRecovery() }
         }
         launchGameAfterOverlaySettings?.let { next ->
             launchGameAfterOverlaySettings = null
@@ -241,7 +283,10 @@ class MainActivity : ComponentActivity() {
             outState.putString("directory_attempt", activeAttempt)
             outState.putString("directory_package", it.packageName)
             outState.putString("directory_name", it.displayName)
-            outState.putBoolean("directory_resume_prepare", resumePrepareAfterGrant)
+            directoryContinuation?.let { task ->
+                outState.putBundle("directory_continuation", recoveryBundle(task))
+            }
+            outState.putBoolean("directory_allows_login_recovery", directoryAllowsLoginRecovery)
         }
         pendingPrepareMode?.let { outState.putString("pending_prepare_mode", it.prefValue) }
         pendingGameVisitPackage?.let {
@@ -249,6 +294,7 @@ class MainActivity : ComponentActivity() {
             outState.putBoolean("pending_game_visit_for_prepare", pendingGameVisitForPrepare)
             outState.putBoolean("pending_game_visit_paused", pendingGameVisitPaused)
         }
+        loginRecovery?.let { outState.putBundle("login_recovery", recoveryBundle(it)) }
         super.onSaveInstanceState(outState)
     }
 
@@ -269,6 +315,7 @@ class MainActivity : ComponentActivity() {
 
     private fun selectInstalledGame(game: InstalledGame) {
         if (uiState.busy) return
+        cancelLoginRecovery()
         pendingGameVisitPackage = null
         pendingGameVisitPaused = false
         pendingGameVisitForPrepare = false
@@ -288,6 +335,7 @@ class MainActivity : ComponentActivity() {
 
     private fun selectTransportMode(mode: SeedTransportMode?) {
         if (uiState.busy || uiState.gameReadyConfirmation) return
+        cancelLoginRecovery()
         val pkg = uiState.currentGame?.spec?.packageName ?: return
         SeedStorage.setTransportMode(this, pkg, mode)
         refreshFromPrefs(updateStatusMessage = true)
@@ -299,6 +347,7 @@ class MainActivity : ComponentActivity() {
      */
     private fun saveCompatibility(nonEmptyToken: Boolean?, rememberAccount: Boolean?) {
         if (uiState.busy || uiState.gameReadyConfirmation) return
+        cancelLoginRecovery()
         val game = uiState.currentGame ?: run {
             showMessage("请先选择目标网易游戏。", StatusTone.Warning)
             return
@@ -321,17 +370,9 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    private fun authorizeCurrentGameDirectory() {
-        if (uiState.busy) return
-        val spec = uiState.currentGame?.spec ?: run {
-            showMessage("请先选择目标游戏。", StatusTone.Warning)
-            return
-        }
-        launchDirectoryPicker(spec, resumePrepare = false)
-    }
-
     private fun revokeCurrentGameDirectory() {
         if (uiState.busy) return
+        cancelLoginRecovery()
         val spec = uiState.currentGame?.spec ?: return
         if (uiState.transportMode != SeedTransportMode.SAF_MEDIA) return
 
@@ -346,19 +387,29 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun launchDirectoryPicker(spec: GameSpec, resumePrepare: Boolean) {
+    private fun launchDirectoryPicker(spec: GameSpec, allowLoginRecovery: Boolean) {
         if (isFinishing || isDestroyed) return
+        val task = snapshotRecovery() ?: run {
+            complete("无法确认当前游戏版本，请重新选择游戏。", StatusTone.Warning, result = "cancelled")
+            return
+        }
+        if (task.pkg != spec.packageName || task.mode != SeedTransportMode.SAF_MEDIA) {
+            complete("游戏或准备方式已变化，请重新开始。", StatusTone.Warning, result = "cancelled")
+            return
+        }
         session?.close()
         session = null
         directorySpec = spec
-        resumePrepareAfterGrant = resumePrepare
+        directoryContinuation = task
+        directoryAllowsLoginRecovery = allowLoginRecovery
         uiState = uiState.copy(busy = true)
         showMessage("请选择内部存储 Android/media（或 ${spec.packageName}）目录。", StatusTone.Warning)
         try {
             directoryPicker.launch(SeedStorage.directoryIntent())
         } catch (_: Exception) {
             directorySpec = null
-            resumePrepareAfterGrant = false
+            directoryContinuation = null
+            directoryAllowsLoginRecovery = false
             complete("系统目录选择器不可用。", StatusTone.Error)
         }
     }
@@ -388,13 +439,20 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * Normal apps cannot determine whether a different game is still running
-     * or directly observe its "欢迎进入游戏" banner. We reuse a recent, witnessed
-     * return from a game opened by this helper; otherwise open it and let the
-     * user confirm the welcome/home screen on return.
+     * Default: begin preparation from the foreground helper after the user's
+     * explicit tap. The existing native account preflight remains mandatory.
+     * The legacy launch-and-confirm path is available only as an opt-in fallback.
      */
-    private fun requestPrepareIosLogin() {
+    private fun requestPrepareIosLogin(
+        withGameConfirmation: Boolean = false,
+        allowLoginRecovery: Boolean = true,
+        allowDirectoryRecovery: Boolean = true
+    ) {
         if (uiState.busy || uiState.gameReadyConfirmation) return
+        if (loginRecovery != null) {
+            if (!withGameConfirmation) cancelLoginRecovery()
+            return
+        }
         val game = uiState.currentGame ?: run {
             showMessage("请先选择目标游戏。", StatusTone.Warning)
             return
@@ -404,23 +462,39 @@ class MainActivity : ComponentActivity() {
             return
         }
         val modeBeforeCheck = uiState.transportMode
+        uiState = uiState.copy(currentGame = GameTarget.inspect(this, game.spec, loadIcon = true))
         refreshFromPrefs(updateStatusMessage = false)
-        if (!checkTransportSelection()) return
+        if (uiState.currentGame?.installed != true) {
+            showMessage("目标游戏已卸载，请重新选择游戏。", StatusTone.Warning)
+            return
+        }
+        if (!checkTransportSelection(requireDirectory = withGameConfirmation)) return
         if (uiState.transportMode != modeBeforeCheck) {
             showMessage("游戏接口状态已变化，请确认新的准备方式后重试。", StatusTone.Warning)
             return
         }
-        // Always bring the selected game to the foreground for user confirmation.
-        // Launcher intent may resume an existing game; it is not a process-status API.
-        if (!Settings.canDrawOverlays(this) &&
-            !MpayBridgeSession.prefs(this).getBoolean("game_overlay_prompted", false)) {
+        if (!withGameConfirmation && uiState.transportMode == SeedTransportMode.SAF_MEDIA && !uiState.safAuthorized) {
+            if (allowDirectoryRecovery) launchDirectoryPicker(game.spec, allowLoginRecovery = allowLoginRecovery)
+            else showMessage("目录授权仍不可用，请检查目录后重新开始。", StatusTone.Warning)
+            return
+        }
+        if (!withGameConfirmation) {
+            // Start from the foreground; do not force a separate game visit.
+            // Returning from a game is not proof of account readiness.
+            pendingPrepareMode = null
+            beginPrepare(allowLoginRecovery = allowLoginRecovery, allowDirectoryRecovery = allowDirectoryRecovery)
+            return
+        }
+
+        // Explicit compatibility retry only; no automatic retry or permission request.
+        if (!Settings.canDrawOverlays(this)) {
             uiState = uiState.copy(overlayPermissionExplanation = true)
         } else {
             launchGameForVisit(game.spec, forPrepare = true)
         }
     }
 
-    private fun checkTransportSelection(): Boolean {
+    private fun checkTransportSelection(requireDirectory: Boolean = true): Boolean {
         if (uiState.transportDetection.bridgeBlocked) {
             showMessage(uiState.transportDetection.summary + "，当前版本可能不支持。", StatusTone.Warning)
             return false
@@ -429,7 +503,7 @@ class MainActivity : ComponentActivity() {
             showMessage(uiState.transportDetection.summary + "，请手动确认准备方式。", StatusTone.Warning)
             return false
         }
-        if (uiState.transportMode == SeedTransportMode.SAF_MEDIA && !uiState.safAuthorized) {
+        if (requireDirectory && uiState.transportMode == SeedTransportMode.SAF_MEDIA && !uiState.safAuthorized) {
             showMessage("请先授权 Android/media 目录。", StatusTone.Warning)
             return false
         }
@@ -544,7 +618,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun cancelGameReadyPrompt() {
-        uiState = uiState.copy(gameReadyConfirmation = false)
+        pendingPrepareMode = null
+        uiState = uiState.copy(gameReadyConfirmation = false, overlayPermissionExplanation = false)
         lastReturnedGamePackage = null
         lastReturnedGameTimeMs = 0L
         showMessage("已取消准备，可重新开始。", StatusTone.Neutral)
@@ -553,9 +628,130 @@ class MainActivity : ComponentActivity() {
     private companion object {
         // A soft workflow convenience hint, never a proof that a game is running.
         const val RECENT_GAME_RETURN_MS = 3 * 60 * 1000L
+        const val LOGIN_RECOVERY_MS = 10 * 60 * 1000L
     }
 
-    private fun beginPrepare(reopenGameBeforeBridge: Boolean = false) {
+    private fun loginRecoveryMatches(task: LoginRecovery): Boolean {
+        val game = uiState.currentGame ?: return false
+        val age = SystemClock.elapsedRealtime() - task.startedAt
+        return age in 0L..LOGIN_RECOVERY_MS &&
+            game.installed && task.build > 0L &&
+            game.spec.packageName == task.pkg && game.lastUpdateTime == task.build &&
+            uiState.transportMode == task.mode && uiState.automaticTransport == task.automatic &&
+            uiState.nonEmptyToken == task.nonEmpty && uiState.rememberAccount == task.remember &&
+            !uiState.transportDetection.bridgeBlocked &&
+            (!uiState.automaticTransport || uiState.transportDetection.recommendedMode != null) &&
+            (task.mode != SeedTransportMode.SAF_MEDIA || uiState.safAuthorized)
+    }
+
+    private fun snapshotRecovery(): LoginRecovery? {
+        val game = uiState.currentGame ?: return null
+        if (!game.installed || game.lastUpdateTime <= 0L) return null
+        return LoginRecovery(
+            game.spec.packageName, game.lastUpdateTime, uiState.transportMode, uiState.automaticTransport,
+            uiState.nonEmptyToken, uiState.rememberAccount, SystemClock.elapsedRealtime()
+        )
+    }
+
+    private fun recoveryBundle(task: LoginRecovery) = Bundle().apply {
+        putString("pkg", task.pkg)
+        putLong("build", task.build)
+        putString("mode", task.mode.prefValue)
+        putBoolean("automatic", task.automatic)
+        putBoolean("non_empty", task.nonEmpty)
+        putBoolean("remember", task.remember)
+        putLong("started_at", task.startedAt)
+        putBoolean("paused", task.paused)
+        putBoolean("needs_initialization", task.needsInitialization)
+    }
+
+    private fun readRecovery(saved: Bundle?): LoginRecovery? {
+        if (saved == null) return null
+        val pkg = saved.getString("pkg") ?: return null
+        val mode = SeedTransportMode.entries.firstOrNull { it.prefValue == saved.getString("mode") } ?: return null
+        return LoginRecovery(
+            pkg, saved.getLong("build"), mode, saved.getBoolean("automatic"),
+            saved.getBoolean("non_empty"), saved.getBoolean("remember"),
+            saved.getLong("started_at"), saved.getBoolean("paused"),
+            saved.getBoolean("needs_initialization")
+        )
+    }
+
+    private fun showLoginRecovery(task: LoginRecovery) {
+        loginRecovery = task
+        uiState = uiState.copy(waitingForLogin = true, submittedCurrent = false, unconfirmedCurrent = false)
+        val message = if (task.needsInitialization)
+            "游戏暂未就绪，请进入游戏主页，再返回助手自动检查一次。"
+        else "请在游戏内正常登录，完成后返回助手自动继续。"
+        showMessage(message, StatusTone.Warning)
+        loginExpiryJob?.cancel()
+        loginExpiryJob = lifecycleScope.launch {
+            val remaining = LOGIN_RECOVERY_MS - (SystemClock.elapsedRealtime() - task.startedAt)
+            delay(remaining.coerceAtLeast(0L) + 1L)
+            if (loginRecovery != null) {
+                clearLoginRecovery()
+                showMessage("等待已超时，请重新开始准备。", StatusTone.Warning)
+            }
+        }
+    }
+
+    private fun restoreLoginRecovery(saved: Bundle?) {
+        if (uiState.busy) return
+        val task = readRecovery(saved) ?: return
+        if (loginRecoveryMatches(task)) showLoginRecovery(task)
+        else showMessage("等待已超时或游戏配置已变化，请重新开始准备。", StatusTone.Warning)
+    }
+
+    private fun clearLoginRecovery() {
+        loginExpiryJob?.cancel()
+        loginExpiryJob = null
+        loginRecovery = null
+        uiState = uiState.copy(waitingForLogin = false)
+    }
+
+    private fun cancelLoginRecovery() {
+        if (loginRecovery == null) return
+        clearLoginRecovery()
+        showMessage("已取消等待，可重新开始准备。", StatusTone.Neutral)
+    }
+
+    private fun waitForGameLogin(task: LoginRecovery, spec: GameSpec) {
+        if (!loginRecoveryMatches(task)) return
+        val foreground = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        showLoginRecovery(task.copy(paused = !foreground))
+        // The existing game bridge already offers Return to game. Do not launch
+        // an Activity from the background or assume the user has logged in.
+        if (foreground) {
+            val opened = runCatching { GameTarget.open(this, spec.packageName) }.getOrDefault(false)
+            if (!opened) {
+                showMessage(
+                    if (task.needsInitialization) "请手动打开游戏进入主页，再返回助手自动检查一次。"
+                    else "请手动打开游戏登录，完成后返回助手自动继续。",
+                    StatusTone.Warning
+                )
+            }
+        }
+    }
+
+    private fun resumeLoginRecovery() {
+        val task = loginRecovery ?: return
+        if (!loginRecoveryMatches(task)) {
+            cancelLoginRecovery()
+            showMessage("等待已超时或游戏配置已变化，请重新开始准备。", StatusTone.Warning)
+            return
+        }
+        if (!task.paused || uiState.busy) return
+        // Consume before starting. Only one retry is allowed per explicit tap;
+        // a fresh native preflight is still required before any file is written.
+        clearLoginRecovery()
+        beginPrepare(allowLoginRecovery = false, allowDirectoryRecovery = false)
+    }
+
+    private fun beginPrepare(
+        reopenGameBeforeBridge: Boolean = false,
+        allowLoginRecovery: Boolean = false,
+        allowDirectoryRecovery: Boolean = true
+    ) {
         if (uiState.busy) return
         val game = uiState.currentGame ?: return
         val modeBeforeCheck = pendingPrepareMode ?: uiState.transportMode
@@ -588,6 +784,7 @@ class MainActivity : ComponentActivity() {
         val selectedMode = uiState.transportMode
         val useNonEmptyToken = uiState.nonEmptyToken
         val useRememberAccount = uiState.rememberAccount
+        val recovery = if (allowLoginRecovery) snapshotRecovery() else null
         uiState = uiState.copy(
             busy = true,
             submittedCurrent = false,
@@ -638,8 +835,18 @@ class MainActivity : ComponentActivity() {
                             )
                         }
 
-                        override fun onFailed(message: String) {
-                            if (ownsAttempt(attempt)) complete(text = message, tone = StatusTone.Error)
+                        override fun onFailed(message: String, reason: MpayBridgeSession.FailureReason) {
+                            if (!ownsAttempt(attempt)) return
+                            complete(text = message, tone = StatusTone.Error)
+                            if (recovery != null && reason != MpayBridgeSession.FailureReason.OTHER) {
+                                waitForGameLogin(
+                                    recovery.copy(
+                                        startedAt = SystemClock.elapsedRealtime(),
+                                        needsInitialization = reason != MpayBridgeSession.FailureReason.LOGIN_REQUIRED
+                                    ),
+                                    spec
+                                )
+                            }
                         }
                     }
                 )
@@ -676,7 +883,12 @@ class MainActivity : ComponentActivity() {
             } catch (_: DirectoryAccessRequired) {
                 BridgeDiagnosticLog.record(this, spec.packageName, BridgeLogEvent.STORAGE_ERROR)
                 runOnUiThread {
-                    if (ownsAttempt(attempt)) launchDirectoryPicker(spec, resumePrepare = true)
+                    if (!ownsAttempt(attempt)) return@runOnUiThread
+                    if (allowDirectoryRecovery) {
+                        launchDirectoryPicker(spec, allowLoginRecovery = allowLoginRecovery)
+                    } else {
+                        complete("目录授权仍不可用，请检查目录后重新开始。", StatusTone.Warning)
+                    }
                 }
             } catch (e: SeedStorageException) {
                 BridgeDiagnosticLog.record(this, spec.packageName, BridgeLogEvent.STORAGE_ERROR)

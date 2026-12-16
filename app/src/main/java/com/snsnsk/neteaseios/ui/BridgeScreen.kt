@@ -110,6 +110,7 @@ data class BridgeUiState(
     val confirmedPackages: Set<String> = emptySet(),
     val detectedGameId: String? = null,
     val busy: Boolean = false,
+    val waitingForLogin: Boolean = false,
     val statusMessage: String = "请先选择目标网易游戏。",
     val statusTone: StatusTone = StatusTone.Neutral,
     val submittedCurrent: Boolean = false,
@@ -136,9 +137,9 @@ fun BridgeScreen(
     onRefreshApps: () -> Unit,
     onSelectTransportMode: (SeedTransportMode?) -> Unit,
     onSaveCompatibility: (Boolean?, Boolean?) -> Unit,
-    onAuthorizeSafDirectory: () -> Unit,
     onRevokeSafDirectory: () -> Unit,
     onPrepareIosLogin: () -> Unit,
+    onPrepareWithConfirmation: () -> Unit,
     onGameReadyContinue: () -> Unit,
     onGameReadyCancel: () -> Unit,
     onOverlayPermissionRequest: () -> Unit,
@@ -160,7 +161,16 @@ fun BridgeScreen(
                 showDiagnostics = true
                 onRefreshDiagnosticLog()
             },
-            diagnosticsAvailable = state.currentGame != null
+            diagnosticsAvailable = state.currentGame != null,
+            compatibilityPrepareAvailable = !state.busy && !state.waitingForLogin && !state.gameReadyConfirmation &&
+                state.currentGame?.installed == true &&
+                !state.transportDetection.bridgeBlocked &&
+                (!state.automaticTransport || state.transportDetection.recommendedMode != null) &&
+                (state.transportMode != SeedTransportMode.SAF_MEDIA || state.safAuthorized),
+            onPrepareWithConfirmation = {
+                showHelp = false
+                onPrepareWithConfirmation()
+            }
         )
     }
 
@@ -183,10 +193,10 @@ fun BridgeScreen(
 
     if (state.overlayPermissionExplanation) {
         AlertDialog(
-            onDismissRequest = onOverlayPermissionSkip,
+            onDismissRequest = onGameReadyCancel,
             title = { Text("游戏内确认浮窗") },
             text = {
-                Text("首次使用需授权「显示在其他应用上层」，才能在游戏界面显示小窗口。也可跳过，返回助手确认。")
+                Text("仅兼容流程需要此选择。授权「显示在其他应用上层」可在游戏内确认；也可不授权，返回助手确认。")
             },
             confirmButton = {
                 Button(onClick = onOverlayPermissionRequest) { Text("前往授权") }
@@ -255,7 +265,6 @@ fun BridgeScreen(
                     dark = dark,
                     onSelectTransportMode = onSelectTransportMode,
                     onSaveCompatibility = onSaveCompatibility,
-                    onAuthorizeSafDirectory = onAuthorizeSafDirectory,
                     onPrepareIosLogin = onPrepareIosLogin
                 )
                 if (showDiagnostics) {
@@ -906,11 +915,13 @@ private fun StatusFeedbackBanner(
 
     // Keep the home banner brief. Full failure details remain available on demand.
     val summary = when {
+        state.waitingForLogin -> message
         busy -> "正在检测游戏账号并准备…"
         tone == StatusTone.Error -> when {
             message.contains("通信超时") -> "助手通信超时，请查看详情"
             message.contains("游戏网页桥未就绪") -> "游戏网页桥未就绪，未完成准备"
-            message.contains("没有收到游戏接口响应") -> "游戏账号接口未响应，未完成准备"
+            message.contains("没有收到游戏接口响应") || message.contains("游戏账号接口未响应") ->
+                "游戏账号接口未响应，请查看原因"
             message.contains("未读取到已登录") || message.contains("未检测到游戏登录账号") ->
                 "未检测到登录账号，准备未开始"
             message.contains("无法拉起") -> "无法启动游戏桥接页面"
@@ -1006,7 +1017,6 @@ private fun PrepareIosCard(
     dark: Boolean,
     onSelectTransportMode: (SeedTransportMode?) -> Unit,
     onSaveCompatibility: (Boolean?, Boolean?) -> Unit,
-    onAuthorizeSafDirectory: () -> Unit,
     onPrepareIosLogin: () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -1104,18 +1114,11 @@ private fun PrepareIosCard(
                             modifier = Modifier.size(17.dp)
                         )
                         Text(
-                            text = "待授权 Android/media",
+                            text = "首次需要授权 Android/media，授权后自动继续。",
                             style = MaterialTheme.typography.bodySmall,
                             color = scheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f)
                         )
-                        TextButton(
-                            onClick = onAuthorizeSafDirectory,
-                            enabled = !state.busy,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
-                        ) {
-                            Text("授权", style = MaterialTheme.typography.labelMedium)
-                        }
                     }
                 }
             }
@@ -1139,11 +1142,18 @@ private fun PrepareIosCard(
                 )
             }
 
+            Text(
+                text = if (state.waitingForLogin) "登录后返回助手，无需再次点击开始。"
+                    else "已登录可直接准备；需要登录时按提示返回游戏。",
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant
+            )
+
             Button(
                 onClick = onPrepareIosLogin,
-                enabled = !state.busy && state.currentGame?.installed == true &&
-                    !state.transportDetection.bridgeBlocked && resolvedMode != null &&
-                    (resolvedMode != SeedTransportMode.SAF_MEDIA || state.safAuthorized),
+                enabled = !state.busy && (state.waitingForLogin ||
+                    (state.currentGame?.installed == true &&
+                        !state.transportDetection.bridgeBlocked && resolvedMode != null)),
                 shape = RoundedCornerShape(15.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = scheme.primary),
                 contentPadding = PaddingValues(vertical = 15.dp, horizontal = 20.dp),
@@ -1158,11 +1168,12 @@ private fun PrepareIosCard(
                 Text(
                     text = when {
                         state.busy -> "处理中…"
+                        state.waitingForLogin -> "取消等待"
                         !hasGame -> "请先选择游戏"
                         state.currentGame?.installed != true -> "游戏未安装"
                         state.transportDetection.bridgeBlocked -> "游戏网页桥不可用"
                         resolvedMode == null -> "请确认准备方式"
-                        resolvedMode == SeedTransportMode.SAF_MEDIA && !state.safAuthorized -> "请先授权目录"
+                        resolvedMode == SeedTransportMode.SAF_MEDIA && !state.safAuthorized -> "授权并开始准备"
                         else -> "开始准备 iOS 登录"
                     },
                     style = MaterialTheme.typography.labelLarge
@@ -1481,9 +1492,9 @@ private fun BridgeScreenPreview() {
             onRefreshApps = {},
             onSelectTransportMode = {},
             onSaveCompatibility = { _, _ -> },
-            onAuthorizeSafDirectory = {},
             onRevokeSafDirectory = {},
             onPrepareIosLogin = {},
+            onPrepareWithConfirmation = {},
             onGameReadyContinue = {},
             onGameReadyCancel = {},
             onOverlayPermissionRequest = {},

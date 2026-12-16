@@ -37,9 +37,11 @@ class MpayBridgeSession(
     private val listener: Listener
 ) : AutoCloseable {
 
+    enum class FailureReason { OTHER, LOGIN_REQUIRED, GAME_NOT_READY, ACCOUNT_RESPONSE_MISSING }
+
     interface Listener {
         fun onSubmitted(gameId: String, confirmed: Boolean, usedSaf: Boolean, callbackReason: String)
-        fun onFailed(message: String)
+        fun onFailed(message: String, reason: FailureReason)
     }
 
     private data class ContextIdentity(
@@ -51,6 +53,9 @@ class MpayBridgeSession(
     private val main = Handler(Looper.getMainLooper())
     private val resultDelivered = AtomicBoolean(false)
     private val loadDispatched = AtomicBoolean(false)
+    private val pageOpened = AtomicBoolean(false)
+    private val accountCheckPassed = AtomicBoolean(false)
+    private val preparationStarted = AtomicBoolean(false)
     private val closed = AtomicBoolean(false)
     private val server: ServerSocket
     private val nonce: String
@@ -105,8 +110,14 @@ class MpayBridgeSession(
                     deliverSubmission(false, "host_timeout")
                 } else if (preparedSeed != null) {
                     fail("准备文件已写入，但未确认游戏网页桥发出 SDK 加载请求。请查看诊断日志。")
+                } else if (preparationStarted.get()) {
+                    fail("文件准备阶段超时，写入结果无法确认。请查看诊断日志，不要自动重试。")
+                } else if (accountCheckPassed.get()) {
+                    fail("账号检查已通过，但未收到后续文件准备结果。请查看诊断日志。")
+                } else if (pageOpened.get()) {
+                    fail("游戏桥接页已打开，但账号检查未完成。请检查游戏初始化及助手后台运行限制。")
                 } else {
-                    fail("游戏账号检查或文件准备未完成，请查看诊断日志。")
+                    fail("未确认游戏桥接页打开。请检查游戏启动及系统调度限制。")
                 }
             }
             close()
@@ -151,6 +162,7 @@ class MpayBridgeSession(
 
                     val route = request.path.substring(base.length)
                     if (request.method == "GET" && route == "/page") {
+                        pageOpened.set(true)
                         BridgeDiagnosticLog.record(appContext, target.spec.packageName, BridgeLogEvent.PAGE_OPENED)
                         reply(
                             socket,
@@ -175,6 +187,12 @@ class MpayBridgeSession(
                         request.body.fill(0)
                     }
 
+                    // A terminal session must not accept another account check or preparation request.
+                    if ((closed.get() || resultDelivered.get()) && (route == "/check" || route == "/prepare")) {
+                        reply(socket, 403, "application/json", "{\"ok\":false,\"reason\":\"session_ended\"}")
+                        return@use
+                    }
+
                     when (route) {
                         "/check" -> {
                             // A fresh game bridge account-context response is required before
@@ -188,11 +206,12 @@ class MpayBridgeSession(
                             }
                             if (identity.uid == null) {
                                 BridgeDiagnosticLog.record(appContext, target.spec.packageName, BridgeLogEvent.ACCOUNT_CHECK_FAILED)
-                                fail("未检测到游戏登录账号，请先在游戏中完成登录。")
+                                fail("未检测到游戏登录账号，请先在游戏中完成登录。", FailureReason.LOGIN_REQUIRED)
                                 reply(socket, 200, "application/json", "{\"ok\":false,\"reason\":\"not_logged_in\"}")
                                 return@use
                             }
                             verifiedContext = identity
+                            accountCheckPassed.set(true)
                             BridgeDiagnosticLog.record(appContext, target.spec.packageName, BridgeLogEvent.ACCOUNT_CHECK_PASSED)
                             reply(socket, 200, "application/json", "{\"ok\":true}")
                         }
@@ -215,7 +234,7 @@ class MpayBridgeSession(
                             verifiedContext = null
                             val uid = parsed.uid
                             if (uid == null) {
-                                fail("未读取到已登录的网易账号，请先在「${target.appLabel}」正常登录该账号后再试。")
+                                fail("未读取到已登录的网易账号，请先在「${target.appLabel}」正常登录该账号后再试。", FailureReason.LOGIN_REQUIRED)
                                 reply(socket, 200, "application/json", "{\"ok\":false,\"reason\":\"not_logged_in\"}")
                                 return@use
                             }
@@ -226,6 +245,7 @@ class MpayBridgeSession(
                                 .putString("last_game_id_${target.spec.packageName}", parsed.gameId)
                                 .apply()
 
+                            preparationStarted.set(true)
                             val seed = try {
                                 getOrWriteSeed(uid)
                             } catch (e: SeedStorageException) {
@@ -332,7 +352,7 @@ class MpayBridgeSession(
                                 "not_logged_in" -> "未读取到已登录的网易账号，请先在「${target.appLabel}」正常登录该账号后再试。"
                                 "helper_check_timeout" -> "游戏账号检查阶段通信超时。${backgroundRestrictionHint()}"
                                 "helper_prepare_timeout" -> "准备文件阶段通信超时，无法确认本次是否完成写入。${backgroundRestrictionHint()}"
-                                "no_callback" -> "没有收到游戏接口响应，请返回游戏关闭当前页面后重试。"
+                                "no_callback" -> "游戏账号接口未响应，可能尚未完成初始化。请返回游戏进入主页，再返回助手；不能据此判断账号是否登录。"
                                 "bridge_missing" -> "游戏网页桥未就绪，请先打开「${target.appLabel}」登录进入主页后再试。"
                                 "load_not_dispatched" -> "临时准备文件已写入，但游戏网页桥未能提交 SDK 加载请求。请确认游戏组件是否支持此方法。"
                                 "sdk_read_failed" -> "SDK 未能读取准备文件，该游戏可能不支持当前写入方式。"
@@ -355,7 +375,12 @@ class MpayBridgeSession(
                                 }
                             )
                             reply(socket, 200, "application/json", "{\"ok\":true}")
-                            fail(message)
+                            fail(message, when (reason) {
+                                "not_logged_in" -> FailureReason.LOGIN_REQUIRED
+                                "bridge_missing" -> FailureReason.GAME_NOT_READY
+                                "no_callback" -> FailureReason.ACCOUNT_RESPONSE_MISSING
+                                else -> FailureReason.OTHER
+                            })
                         }
 
                         else -> reply(socket, 404, "text/plain", "Unavailable")
@@ -457,7 +482,7 @@ class MpayBridgeSession(
         return "${state}请关闭省电模式，检查系统设置中的本助手「电池 / 后台运行」权限，必要时改为不限制后重试。"
     }
 
-    private fun fail(message: String) {
+    private fun fail(message: String, reason: FailureReason = FailureReason.OTHER) {
         if (!resultDelivered.compareAndSet(false, true)) return
         BridgeDiagnosticLog.record(appContext, target.spec.packageName, BridgeLogEvent.REQUEST_FAILED)
         prefs(appContext).edit()
@@ -466,7 +491,12 @@ class MpayBridgeSession(
             .putString("last_error", message)
             .remove("completed_operation")
             .apply()
-        main.post { listener.onFailed(message) }
+        // Never retry automatically after a write or load dispatch.
+        // Only a pre-check failure can offer a bounded user-return continuation.
+        // In-flight or completed preparation results may be uncertain: never replay them.
+        val reportedReason = if (!accountCheckPassed.get() && !preparationStarted.get() &&
+            preparedSeed == null && !loadDispatched.get()) reason else FailureReason.OTHER
+        main.post { listener.onFailed(message, reportedReason) }
     }
 
     override fun close() {

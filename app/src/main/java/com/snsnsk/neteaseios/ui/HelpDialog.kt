@@ -32,7 +32,9 @@ import com.snsnsk.neteaseios.BuildConfig
 internal fun HelpDialog(
     onDismiss: () -> Unit,
     onOpenDiagnostics: () -> Unit,
-    diagnosticsAvailable: Boolean
+    diagnosticsAvailable: Boolean,
+    compatibilityPrepareAvailable: Boolean,
+    onPrepareWithConfirmation: () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
     val uriHandler = LocalUriHandler.current
@@ -73,7 +75,7 @@ internal fun HelpDialog(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        "选择游戏 → 确认准备方式 → 开始准备 → 按提示确认 → 回游戏重新登录并核对角色。",
+                        "选择游戏 → 开始准备（如需目录授权，授权后自动继续） → 如需登录，在游戏内正常登录后返回助手 → 回游戏重新登录并核对角色。",
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Text(
@@ -90,12 +92,19 @@ internal fun HelpDialog(
                     )
                     HelpFaq(
                         title = "需要更换目录？",
-                        answer = "点击首页「目录已授权」取消授权，再重新选择目录。"
+                        answer = "点击首页「目录已授权」取消授权，再点击「授权并开始准备」；授权后自动继续。"
                     )
                     HelpFaq(
                         title = "通信超时？",
                         answer = "检查省电模式与助手后台运行限制，按系统提示处理后重试。"
                     )
+                    HelpFaq(
+                        title = "一键准备无法正常完成？",
+                        answer = "登录后返回助手，最多自动续接一次。仍未完成时查看诊断日志及后台运行限制；必要时手动尝试确认流程。"
+                    )
+                    if (compatibilityPrepareAvailable) {
+                        TextButton(onClick = onPrepareWithConfirmation) { Text("使用确认式准备（兼容）") }
+                    }
                     if (diagnosticsAvailable) {
                         TextButton(onClick = onOpenDiagnostics) { Text("查看诊断日志") }
                     }
