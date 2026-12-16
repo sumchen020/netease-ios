@@ -62,7 +62,8 @@ class MainActivity : ComponentActivity() {
         val nonEmpty: Boolean,
         val remember: Boolean,
         val startedAt: Long,
-        val paused: Boolean = false
+        val paused: Boolean = false,
+        val needsInitialization: Boolean = false
     )
 
     private var loginRecovery: LoginRecovery? = null
@@ -661,6 +662,7 @@ class MainActivity : ComponentActivity() {
         putBoolean("remember", task.remember)
         putLong("started_at", task.startedAt)
         putBoolean("paused", task.paused)
+        putBoolean("needs_initialization", task.needsInitialization)
     }
 
     private fun readRecovery(saved: Bundle?): LoginRecovery? {
@@ -670,14 +672,18 @@ class MainActivity : ComponentActivity() {
         return LoginRecovery(
             pkg, saved.getLong("build"), mode, saved.getBoolean("automatic"),
             saved.getBoolean("non_empty"), saved.getBoolean("remember"),
-            saved.getLong("started_at"), saved.getBoolean("paused")
+            saved.getLong("started_at"), saved.getBoolean("paused"),
+            saved.getBoolean("needs_initialization")
         )
     }
 
     private fun showLoginRecovery(task: LoginRecovery) {
         loginRecovery = task
         uiState = uiState.copy(waitingForLogin = true, submittedCurrent = false, unconfirmedCurrent = false)
-        showMessage("请在游戏内正常登录，完成后返回助手自动继续。", StatusTone.Warning)
+        val message = if (task.needsInitialization)
+            "游戏暂未就绪，请进入游戏主页，再返回助手自动检查一次。"
+        else "请在游戏内正常登录，完成后返回助手自动继续。"
+        showMessage(message, StatusTone.Warning)
         loginExpiryJob?.cancel()
         loginExpiryJob = lifecycleScope.launch {
             val remaining = LOGIN_RECOVERY_MS - (SystemClock.elapsedRealtime() - task.startedAt)
@@ -718,7 +724,11 @@ class MainActivity : ComponentActivity() {
         if (foreground) {
             val opened = runCatching { GameTarget.open(this, spec.packageName) }.getOrDefault(false)
             if (!opened) {
-                showMessage("请手动打开游戏登录，完成后返回助手自动继续。", StatusTone.Warning)
+                showMessage(
+                    if (task.needsInitialization) "请手动打开游戏进入主页，再返回助手自动检查一次。"
+                    else "请手动打开游戏登录，完成后返回助手自动继续。",
+                    StatusTone.Warning
+                )
             }
         }
     }
@@ -829,7 +839,13 @@ class MainActivity : ComponentActivity() {
                             if (!ownsAttempt(attempt)) return
                             complete(text = message, tone = StatusTone.Error)
                             if (recovery != null && reason != MpayBridgeSession.FailureReason.OTHER) {
-                                waitForGameLogin(recovery.copy(startedAt = SystemClock.elapsedRealtime()), spec)
+                                waitForGameLogin(
+                                    recovery.copy(
+                                        startedAt = SystemClock.elapsedRealtime(),
+                                        needsInitialization = reason != MpayBridgeSession.FailureReason.LOGIN_REQUIRED
+                                    ),
+                                    spec
+                                )
                             }
                         }
                     }

@@ -920,7 +920,8 @@ private fun StatusFeedbackBanner(
         tone == StatusTone.Error -> when {
             message.contains("通信超时") -> "助手通信超时，请查看详情"
             message.contains("游戏网页桥未就绪") -> "游戏网页桥未就绪，未完成准备"
-            message.contains("没有收到游戏接口响应") -> "游戏账号接口未响应，未完成准备"
+            message.contains("没有收到游戏接口响应") || message.contains("游戏账号接口未响应") ->
+                "游戏账号接口未响应，请查看原因"
             message.contains("未读取到已登录") || message.contains("未检测到游戏登录账号") ->
                 "未检测到登录账号，准备未开始"
             message.contains("无法拉起") -> "无法启动游戏桥接页面"
